@@ -1,1 +1,15 @@
-# vr-moba-game-test
+# Kairo
+
+A small MOBA-style lane battle you can play on a phone, a computer or a Meta Quest headset (WebXR).
+
+- Modes: 1v1 Duel Lane and 3v3 Triad Valley
+- 12 heroes: Fire, Water, Wind, Earth, Lightning, Ice, Shadow, Light, Nature, Iron, Sound, Cosmic
+- AI allies and opponents, minions, towers and crystal cores
+- Table view previews the VR version without a headset
+
+## Play
+
+Open the GitHub Pages link for this repo. On a Quest, open it in the Meta Quest Browser and tap **Play in VR**.
+
+**Quest controls:** left stick moves, either trigger attacks, A / B cast spells, right grip casts the ultimate.
+**Phone:** joystick plus Attack, Q, E and R buttons. **Keyboard:** WASD, Space, Q / E / R.
