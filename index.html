@@ -92,7 +92,9 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
 #tw{background:var(--panel);border-radius:8px;padding:2px 8px}
 .mid button{pointer-events:auto;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:var(--panel);font-size:13px}
 .right{display:grid;justify-items:end;gap:6px}.right .hb{width:100%}
-#mini{width:116px;height:116px;border-radius:14px;background:var(--panel)}
+#mini{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:16px;background:var(--panel);border:2px solid rgba(255,255,255,.15);pointer-events:auto;cursor:pointer;transition:width .2s,height .2s}
+#mini.big{width:260px;height:260px}
+@media (pointer:coarse){#mini{bottom:calc(max(24px,env(safe-area-inset-bottom)) + 152px);left:max(18px,env(safe-area-inset-left));width:124px;height:124px}#mini.big{width:220px;height:220px}}
 #msg{position:absolute;top:34%;left:0;right:0;text-align:center;font-size:clamp(18px,3vw,26px);font-weight:700;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .3s;padding:0 16px}
 #msg.on{opacity:1}
 #stick{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);pointer-events:auto;touch-action:none;display:grid;place-items:center}
@@ -105,18 +107,19 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
 .ab::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(0,0,0,.72) calc(var(--p,0)*1turn),transparent 0)}
 .ab .cdn{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;z-index:1}
 #bQ{right:108px;bottom:0}#bE{right:100px;bottom:76px}#bR{right:24px;bottom:108px}
-.keys{position:absolute;left:14px;bottom:14px;font-size:13px;color:var(--mut);background:var(--panel);padding:8px 12px;border-radius:10px}
+.keys{position:absolute;left:180px;bottom:14px;font-size:13px;color:var(--mut);background:var(--panel);padding:8px 12px;border-radius:10px}
 @media (hover:hover) and (pointer:fine){#stick{display:none}}
 @media (pointer:coarse){.keys{display:none}}
-@media (max-width:420px){.hb .r span small{display:none}#mini{width:96px;height:96px}}
+@media (max-width:420px){.hb .r span small{display:none}}
 </style>
 <div id="hud" hidden>
  <div class="top">
   <div class="hb" id="teamA"></div>
   <div class="mid"><div class="score"><b id="kP" style="color:#5ce08a">0</b><small id="timer">0:00</small><b id="kE" style="color:var(--red)">0</b></div><small id="tw"></small><span class="vb"><button id="viewBtn">Table view</button><button id="menuBtn">Menu</button></span></div>
-  <div class="right"><div class="hb foe" id="teamB"></div><canvas id="mini" width="232" height="232"></canvas></div>
+  <div class="right"><div class="hb foe" id="teamB"></div></div>
  </div>
  <div id="msg"></div>
+ <canvas id="mini" width="320" height="320" aria-label="Minimap, tap to zoom"></canvas>
  <div id="stick"><div id="knob"></div></div>
  <div class="keys">WASD move · Space attack · Q E R spells</div>
  <div class="abil">
@@ -454,7 +457,7 @@ function hudTick(){
  $('tw').textContent=`Towers ${up(0)} v ${up(1)}${core(1)}`;
  abBtns.forEach((b,i)=>{const c=player.cd[i];b.style.setProperty('--p',Math.max(0,c/CD[i]));b.querySelector('.cdn').textContent=c>0?Math.ceil(c):'';});
  drawMini();if(hud3.visible)drawHud3();}
-const mini=$('mini'),mx=mini.getContext('2d');
+const mini=$('mini'),mx=mini.getContext('2d');mini.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();mini.classList.toggle('big');});
 function drawMini(){const W=mini.width,c=W/2,f=[Math.sin(M.yaw),Math.cos(M.yaw)],r=[-Math.cos(M.yaw),Math.sin(M.yaw)];
  let R=1;for(const sx of[-1,1])for(const sz of[-1,1]){const x=sx*M.size[0]/2,z=sz*M.size[1]/2;R=Math.max(R,Math.abs(x*f[0]+z*f[1]),Math.abs(x*r[0]+z*r[1]));}
  const k=(c-8)/R,P=(x,z)=>[c-(x*r[0]+z*r[1])*k,c-(x*f[0]+z*f[1])*k];
