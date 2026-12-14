@@ -5,6 +5,8 @@ A small MOBA-style lane battle you can play on a phone, a computer or a Meta Que
 - Modes: 1v1 Duel Lane and 3v3 Triad Valley
 - 12 heroes: Fire, Water, Wind, Earth, Lightning, Ice, Shadow, Light, Nature, Iron, Sound, Cosmic
 - AI allies and opponents, minions, towers and crystal cores
+- Gold from minions, kills and towers, and a shop with potions and 8 items
+- Recall to base, coin pop-ups, AI heroes that build items too
 - Table view previews the VR version without a headset
 
 ## Play
