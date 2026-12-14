@@ -71,10 +71,10 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
   <p><b>Goal:</b> minions spawn every 24 seconds and march down each lane. Help them break an enemy tower. Once any one of their towers falls, the enemy core loses its shield. Destroy the core to win. Standing on your own base heals you.</p>
   <p><b>Modes:</b> 1v1 Duel Lane is one lane, one tower each. 3v3 Triad Valley has top, mid and bottom lanes. You take mid with two AI allies on the side lanes against three AI enemies.</p>
   <p><b>Heroes:</b> 12 to choose from. Every hero deals normal damage to every other hero, with no counters.</p>
-  <p><b>Gold and shop:</b> earn gold over time, plus 22 for each minion you finish off, 150 for a hero kill and 100 when your team breaks a tower. Open the Shop at your base to buy potions and items that boost attack, spells, speed, health and more. Recall (B) teleports you home after 3 seconds standing still. The game pauses while the shop is open.</p>
+  <p><b>Gold and shop:</b> earn gold over time, plus 22 for each minion you finish off, 150 for a hero kill and 100 when your team breaks a tower. Open the Shop at your base to buy potions and items that boost attack, spells, speed, health and more. Recall (B) teleports you home after 3 seconds standing still. The game keeps going while the shop is open, so watch your back!</p>
   <p><b>Phone:</b> left stick moves. Hold Attack, tap Q, E and R for spells. Spells aim at the nearest enemy hero automatically.</p>
   <p><b>Keyboard:</b> WASD or arrows move, hold Space to attack, Q / E / R (or 1 / 2 / 3) cast.</p>
-  <p><b>Meta Quest:</b> the map sits on a table in front of you. Left stick moves, either trigger attacks, A = Q, B = E, right grip = ultimate, left grip = potion, X = recall. In VR your items are bought automatically when you are at base.</p>
+  <p><b>Meta Quest:</b> the map sits on a table in front of you. Left stick moves, either trigger attacks, A = Q, B = E, right grip = ultimate, left grip = potion, X = recall, Y = open or close the shop. Point a controller at the shop screen and pull the trigger to buy.</p>
  </details>
 </div></div>
 
@@ -116,17 +116,18 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
 #bP{right:104px;bottom:152px;border-color:#ff7a9a!important}#bP em{color:#ff7a9a}#bB{right:34px;bottom:182px;border-color:#9fe0ff!important}#bB em{color:#9fe0ff}
 #bP .cdn{position:absolute;top:-4px;right:-4px;width:22px;height:22px;border-radius:50%;background:#ff5a7a;color:#fff;font-size:12px;display:grid;place-items:center}
 #bP.none{opacity:.45}
-.shop{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,8,22,.6);pointer-events:auto;touch-action:pan-y;z-index:5}
-.shopbox{width:min(680px,100%);max-height:88vh;overflow:auto;background:#1b1636;border:2px solid #ffd23a;border-radius:20px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.shead{display:flex;align-items:center;gap:12px}.shead b{font-size:26px;color:#ffe9a8}.shead span{color:#ffd23a;font-weight:700;margin-right:auto}
+.shop{position:fixed;inset:0;display:grid;place-items:start end;padding:128px 12px 12px;background:none;pointer-events:none;z-index:5}
+@media(max-width:600px){.shop{place-items:end center;padding:8px}}
+.shopbox{pointer-events:auto;touch-action:pan-y;width:min(430px,100%);max-height:calc(100vh - 140px);overflow:auto;background:#1b1636;border:2px solid #ffd23a;border-radius:20px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.shead{display:flex;align-items:center;gap:12px;position:sticky;top:-16px;margin:-16px -16px 0;padding:12px 16px;background:#1b1636;z-index:1}.shead b{font-size:26px;color:#ffe9a8}.shead span{color:#ffd23a;font-weight:700;margin-right:auto}
 .shead button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:transparent;font-weight:700}
 .snote{color:var(--mut);font-size:14px;margin:6px 0 10px}.sstat{font-size:13px;color:#cfc8ee;margin:0 0 10px}
-.inv{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:12px}
-@media(max-width:520px){.inv{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.inv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+@media(max-width:600px){.shopbox{max-height:56vh}}
 .slot{background:rgba(255,255,255,.05);border-radius:12px;min-height:84px;padding:6px 4px;display:grid;justify-items:center;align-content:start;gap:2px;text-align:center}
 .slot.empty{border:2px dashed rgba(255,255,255,.12);background:none}.slot small{font-size:11px;line-height:1.15}
 .slot button{min-height:28px;padding:0 8px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent;font-size:11px}
-.items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(max-width:520px){.items{grid-template-columns:minmax(0,1fr)}}
+.items{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;min-height:64px;padding:8px 12px;border-radius:14px;border:2px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05)}
 .item:not(:disabled):hover{border-color:#ffd23a}.item:disabled{opacity:.45;cursor:not-allowed}
 .item b{display:block;font-size:15px}.item small{display:block;color:var(--mut);font-size:13px;line-height:1.25}
@@ -233,7 +234,7 @@ const MAPS={
   towers:[[0,0,-36,-4],[0,1,-11,-11],[0,2,-4,-36],[1,0,4,36],[1,1,11,11],[1,2,36,4]],river:[[-46,46],[46,-46]],trees:150}
 };
 const ITEMS=[
- {id:'potion',name:'Health Potion',cost:50,c:'#ff5a7a',desc:'Heals 220 HP over 5 seconds. Use with the Potion button (F). Carry up to 5.',potion:true},
+ {id:'potion',name:'Health Potion',cost:50,c:'#ff5a7a',desc:'Heals 220 HP over 5 seconds. Use with the Potion button (F). Carry up to 5.',short:'Heals 220 HP over 5 s. Carry up to 5.',potion:true},
  {id:'boots',name:'Swift Boots',cost:250,c:'#9ff5dc',desc:'+12% move speed',st:{spd:.12},unique:true},
  {id:'blade',name:'Ember Blade',cost:300,c:'#ff8a3a',desc:'+15 attack damage',st:{atk:15}},
  {id:'gloves',name:'Rapid Gloves',cost:350,c:'#ffd23a',desc:'+25% attack speed',st:{as:.25}},
@@ -244,7 +245,7 @@ const ITEMS=[
  {id:'plate',name:'Guardian Plate',cost:500,c:'#b8c0d0',desc:'Take 15% less damage',st:{dr:.15},unique:true}];
 const ITM=Object.fromEntries(ITEMS.map(i=>[i.id,i]));
 const BUILD=['boots','crystal','heart','hourglass','blade','plate'];
-let paused=false;
+let paused=false,shopOpen=false,shopKey='',yPrev=false;
 let M=MAPS.duel,mode='duel',preview=false,lookYaw=0,lookPitch=-.42,headZ=.2;
 const rs=a=>(Math.random()*2-1)*a;
 const d2=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -498,7 +499,7 @@ function tickAI(h,dt){
 
 /* ---------- input ---------- */
 const keys={};let atkHold=false;const stick={x:0,y:0,id:null};
-addEventListener('keydown',e=>{keys[e.code]=true;if(state==='play'&&!over){if(e.code==='KeyP'||(e.code==='Escape'&&paused)){paused?closeShop():openShop();return;}if(paused)return;if(e.code==='KeyF')usePotion(player);if(e.code==='KeyB')recall(player);}if(state==='play'&&!paused){const i={KeyQ:0,Digit1:0,KeyE:1,Digit2:1,KeyR:2,Digit3:2}[e.code];if(i!==undefined)cast(player,i);if(e.code==='Space')e.preventDefault();}});
+addEventListener('keydown',e=>{keys[e.code]=true;if(state==='play'&&!over){if(e.code==='KeyP'||(e.code==='Escape'&&shopOpen)){shopOpen?closeShop():openShop();return;}if(e.code==='KeyF')usePotion(player);if(e.code==='KeyB')recall(player);}if(state==='play'&&!paused){const i={KeyQ:0,Digit1:0,KeyE:1,Digit2:1,KeyR:2,Digit3:2}[e.code];if(i!==undefined)cast(player,i);if(e.code==='Space')e.preventDefault();}});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 const st=$('stick'),kn=$('knob');
 function moveStick(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const L=Math.hypot(x,y);if(L>1){x/=L;y/=L;}stick.x=x;stick.y=y;kn.style.transform=`translate(${x*40}px,${y*40}px)`;}
@@ -523,18 +524,47 @@ function hudTick(){
  $('tw').textContent=`Towers ${up(0)} v ${up(1)}${core(1)}`;
  abBtns.forEach((b,i)=>{const c=player.cd[i];b.style.setProperty('--p',Math.max(0,c/(player.cdMax[i]||CD[i])));b.querySelector('.cdn').textContent=c>0?Math.ceil(c):'';});
  $('goldTxt').textContent=`Shop · ${Math.floor(player.gold)}`;$('bP').querySelector('.cdn').textContent=player.potions;$('bP').classList.toggle('none',!player.potions);
- drawMini();if(hud3.visible)drawHud3();}
+ updateShopLive();drawMini();if(hud3.visible)drawHud3();}
 const gem=c=>`<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 2 21 9 12 22 3 9Z" fill="${c}"/><path d="M12 2 21 9H3Z" fill="#fff" opacity=".35"/><path d="M12 22 3 9h18Z" fill="#000" opacity=".12"/></svg>`;
 function renderShop(){const h=player,base=atBase(h),st=h.st;
  $('sGold').textContent=Math.floor(h.gold)+' gold';
- $('sNote').textContent=base?'You are at your base: tap an item to buy it. Sell gives back half the price.':'You can only buy at your base. Tap Recall (B) to teleport home, then open the Shop.';
+ $('sNote').textContent=base?'At base: tap an item to buy it. The game keeps going! Sell gives back half the price.':'You can only buy at your base. Tap Recall (B) to teleport home, then open the Shop.';
  $('sStat').textContent=`${h.e.name}: ${Math.ceil(h.maxHp)} max HP · attack ${h.e.atk+st.atk} · spells +${Math.round((st.ab-1)*100)}% · speed +${Math.round((st.spd-1)*100)}% · recharge −${Math.round((1-st.cd)*100)}% · armor ${Math.round(st.dr*100)}%`;
  $('inv').innerHTML=[0,1,2,3,4,5].map(i=>{const id=h.items[i];if(!id)return '<div class="slot empty"></div>';const it=ITM[id];return `<div class="slot">${gem(it.c)}<small>${it.name}</small>${base?`<button data-sell="${i}">Sell ${Math.floor(it.cost/2)}</button>`:''}</div>`;}).join('')+`<div class="slot">${gem('#ff5a7a')}<small>Potions ×${h.potions}</small></div>`;
  $('items').innerHTML=ITEMS.map(it=>`<button class="item" data-buy="${it.id}" ${canBuy(h,it.id)?'':'disabled'}>${gem(it.c)}<span><b>${it.name}</b><small>${it.desc}</small></span><em>${it.cost}</em></button>`).join('');}
-function openShop(){if(state!=='play'||over||!player)return;paused=true;atkHold=false;renderShop();$('shop').hidden=false;}
-function closeShop(){paused=false;$('shop').hidden=true;}
+const SW=1024,SH=920,scv=document.createElement('canvas');scv.width=SW;scv.height=SH;const sx=scv.getContext('2d'),stex=new T.CanvasTexture(scv);
+const shop3=new T.Mesh(new T.PlaneGeometry(.95,.95*SH/SW),new T.MeshBasicMaterial({map:stex,transparent:true}));shop3.visible=false;scene.add(shop3);
+let shopRects=[],shopHover=null,shop3Acc=0;
+const ray=new T.Raycaster(),tm=new T.Matrix4();
+const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i),ln=new T.Line(new T.BufferGeometry().setFromPoints([new V(0,0,0),new V(0,0,-1)]),new T.LineBasicMaterial({color:0xffd23a}));ln.visible=false;c.add(ln);c.userData.ln=ln;scene.add(c);c.addEventListener('select',()=>vrClick(c));return c;});
+function rayHit(c){tm.identity().extractRotation(c.matrixWorld);ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(tm);return ray.intersectObject(shop3)[0];}
+function rectAt(h){if(!h||!h.uv)return null;const x=h.uv.x*SW,y=(1-h.uv.y)*SH;return shopRects.find(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)||null;}
+function gem3(g,x,y,c,r=26){g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r*.8,y-r*.25);g.lineTo(x,y+r);g.lineTo(x-r*.8,y-r*.25);g.closePath();g.fillStyle=c;g.fill();g.fillStyle='rgba(255,255,255,.35)';g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r*.8,y-r*.25);g.lineTo(x-r*.8,y-r*.25);g.closePath();g.fill();}
+function wrap(g,t,x,y,w,lh){let line='';for(const word of t.split(' ')){const tst=line?line+' '+word:word;if(g.measureText(tst).width>w&&line){g.fillText(line,x,y);y+=lh;line=word;}else line=tst;}g.fillText(line,x,y);}
+function drawShop3(){const h=player,g=sx,base=atBase(h),F=(n,b)=>(b?'bold ':'')+n+'px "Chakra Petch",sans-serif';shopRects=[];
+ g.clearRect(0,0,SW,SH);g.fillStyle='rgba(27,22,54,.96)';g.fillRect(0,0,SW,SH);g.strokeStyle='#ffd23a';g.lineWidth=8;g.strokeRect(4,4,SW-8,SH-8);g.textAlign='left';
+ g.fillStyle='#ffe9a8';g.font=F(56,1);g.fillText('Shop',36,76);g.fillStyle='#ffd23a';g.font=F(42,1);g.fillText(Math.floor(h.gold)+' gold',210,76);
+ const cx=SW-210,hc=shopHover==='close';g.fillStyle=hc?'rgba(255,210,58,.3)':'rgba(255,255,255,.1)';g.fillRect(cx,24,176,68);g.fillStyle='#fff';g.font=F(34,1);g.textAlign='center';g.fillText('Close',cx+88,70);g.textAlign='left';shopRects.push({x:cx,y:24,w:176,h:68,act:'close'});
+ g.fillStyle='#a9a1c9';g.font=F(28);g.fillText(base?'Point and pull the trigger to buy. The game keeps going!':'Go back to base to buy (press X to recall).',36,130);
+ for(let i=0;i<7;i++){const x=36+i*137,y=156,w=126,hh=124;g.fillStyle='rgba(255,255,255,.06)';g.fillRect(x,y,w,hh);g.textAlign='center';
+  if(i<6){const id=h.items[i];if(id){const it=ITM[id],hv=shopHover==='sell:'+i;if(hv){g.strokeStyle='#ffd23a';g.lineWidth=4;g.strokeRect(x+2,y+2,w-4,hh-4);}gem3(g,x+w/2,y+38,it.c,24);g.fillStyle='#f3eefe';g.font=F(19);g.fillText(it.name,x+w/2,y+84);if(base){g.fillStyle='#ffd23a';g.font=F(19,1);g.fillText('Sell '+Math.floor(it.cost/2),x+w/2,y+110);shopRects.push({x,y,w,h:hh,act:'sell:'+i});}}}
+  else{gem3(g,x+w/2,y+38,'#ff5a7a',24);g.fillStyle='#f3eefe';g.font=F(19);g.fillText('Potions ×'+h.potions,x+w/2,y+84);}g.textAlign='left';}
+ ITEMS.forEach((it,i)=>{const x=36+(i%3)*322,y=306+(i/3|0)*200,w=306,hh=186,ok=canBuy(h,it.id),hv=shopHover==='buy:'+it.id;
+  g.fillStyle=hv&&ok?'rgba(255,210,58,.22)':'rgba(255,255,255,.06)';g.fillRect(x,y,w,hh);if(hv){g.strokeStyle='#ffd23a';g.lineWidth=4;g.strokeRect(x+2,y+2,w-4,hh-4);}
+  g.globalAlpha=ok?1:.4;gem3(g,x+40,y+48,it.c);g.fillStyle='#f3eefe';g.font=F(27,1);g.fillText(it.name,x+78,y+56,w-94);
+  g.fillStyle='#cfc8ee';g.font=F(23);wrap(g,it.short||it.desc,x+20,y+102,w-40,29);g.fillStyle='#ffd23a';g.font=F(30,1);g.textAlign='right';g.fillText(it.cost+' gold',x+w-18,y+hh-18);g.textAlign='left';g.globalAlpha=1;shopRects.push({x,y,w,h:hh,act:'buy:'+it.id});});
+ stex.needsUpdate=true;}
+function openShop3(){if(!player)return;const cp=new V(),cd=new V();camera.getWorldPosition(cp);camera.getWorldDirection(cd);cd.y=0;if(cd.lengthSq()<1e-4)cd.set(0,0,-1);cd.normalize();
+ shop3.position.copy(cp).addScaledVector(cd,.8);shop3.position.y=cp.y-.1;shop3.lookAt(cp.x,shop3.position.y,cp.z);shop3.visible=true;shopOpen=true;shopHover=null;drawShop3();}
+function closeShop3(){shop3.visible=false;if(renderer.xr.isPresenting)shopOpen=false;for(const c of ctrls)c.userData.ln.visible=false;}
+function vrClick(c){if(!shop3.visible||!player)return;const r=rectAt(rayHit(c));if(!r)return;if(r.act==='close'){closeShop3();return;}
+ if(r.act.startsWith('buy:')){if(buy(player,r.act.slice(4)))puff(new V(player.pos.x,2,player.pos.z),0xffd23a,.5,.5);}else if(r.act.startsWith('sell:'))sell(player,+r.act.slice(5));drawShop3();hudTick();}
+function tickShop3(dt){if(!shop3.visible)return;let hov=null;for(const c of ctrls){const h=rayHit(c),ln=c.userData.ln;ln.visible=true;ln.scale.z=h?h.distance:2;const r=rectAt(h);if(r)hov=r.act;}
+ shop3Acc+=dt;if(hov!==shopHover||shop3Acc>.5){shopHover=hov;shop3Acc=0;drawShop3();}}
+function openShop(){if(state!=='play'||over||!player)return;if(renderer.xr.isPresenting){openShop3();return;}shopOpen=true;shopKey='';renderShop();$('shop').hidden=false;}
+function closeShop(){shopOpen=false;$('shop').hidden=true;closeShop3();}
+function updateShopLive(){if($('shop').hidden)return;const h=player,k=[atBase(h),h.items.join(),h.potions].join('|');if(k!==shopKey){shopKey=k;renderShop();return;}$('sGold').textContent=Math.floor(h.gold)+' gold';for(const b of $('items').children)b.disabled=!canBuy(h,b.dataset.buy);}
 $('shopBtn').onclick=openShop;$('shopClose').onclick=closeShop;
-$('shop').addEventListener('click',e=>{if(e.target.id==='shop')closeShop();});
 $('items').addEventListener('click',e=>{const b=e.target.closest('[data-buy]');if(b&&buy(player,b.dataset.buy)){renderShop();hudTick();}});
 $('inv').addEventListener('click',e=>{const b=e.target.closest('[data-sell]');if(b){sell(player,+b.dataset.sell);renderShop();hudTick();}});
 const mini=$('mini'),mx=mini.getContext('2d');mini.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();mini.classList.toggle('big');});
@@ -553,7 +583,7 @@ function drawHud3(){const g=hx;g.clearRect(0,0,1024,320);g.fillStyle='rgba(18,15
  g.fillStyle='#2b2546';g.fillRect(40,74,440,26);g.fillStyle='#5ce08a';g.fillRect(40,74,440*player.hp/player.maxHp,26);
  g.fillStyle='#f3eefe';g.fillText(`Kills ${kills[0]} – ${kills[1]}   ${fmt(time)}   Gold ${Math.floor(player.gold)}`,544,58);g.fillStyle='#a9a1c9';g.font='30px "Chakra Petch",sans-serif';g.fillText($('tw').textContent,544,98);
  const lab=['A','B','Grip'];player.e.ab.forEach((a,i)=>{const c=player.cd[i];g.fillStyle=c>0?'#a9a1c9':player.e.css;g.fillText(`${lab[i]}: ${a.n}${c>0?' '+Math.ceil(c)+'s':''}`,40+i*330,170);});
- g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText(over?($('overT').textContent+'! Pull a trigger to play again'):(msgT>0?msgText:'Left stick moves · trigger attacks'),40,262);htex.needsUpdate=true;}
+ g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText(over?($('overT').textContent+'! Pull a trigger to play again'):(msgT>0?msgText:'Left stick moves · trigger attacks · Y opens the shop'),40,262);htex.needsUpdate=true;}
 
 /* ---------- game flow ---------- */
 function clearDyn(){while(dyn.children.length)dyn.remove(dyn.children[0]);units=[];projs=[];heroes=[];fx.length=0;towers=[];nexi=[];}
@@ -583,7 +613,7 @@ function step(dt){
  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x,iy=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-stick.y,atk=atkHold||keys.Space||keys.KeyJ;
  const xs=renderer.xr.getSession();
  if(xs)for(const src of xs.inputSources){const g=src.gamepad;if(!g)continue;const ax=g.axes.length>=4?[g.axes[2],g.axes[3]]:[g.axes[0]||0,g.axes[1]||0],b=n=>g.buttons[n]&&g.buttons[n].pressed;
-  if(src.handedness==='left'){ix+=ax[0];iy-=ax[1];if(b(0))atk=true;if(b(1))usePotion(player);if(b(4))recall(player);}else{if(b(0))atk=true;if(b(4))cast(player,0);if(b(5))cast(player,1);if(b(1))cast(player,2);}}
+  if(src.handedness==='left'){ix+=ax[0];iy-=ax[1];if(b(0)&&!shop3.visible)atk=true;if(b(1))usePotion(player);if(b(4))recall(player);const y=b(5);if(y&&!yPrev)shop3.visible?closeShop3():openShop3();yPrev=y;}else{if(b(0)&&!shop3.visible)atk=true;if(b(4))cast(player,0);if(b(5))cast(player,1);if(b(1))cast(player,2);}}
  const sy=Math.sin(M.yaw),cy=Math.cos(M.yaw);moveHero(player,-cy*ix+sy*iy,sy*ix+cy*iy,dt);if(atk)basic(player);
  for(const h of heroes)if(h.ai)tickAI(h,dt);
  for(const u of units){if(!u.alive)continue;tickStatus(u,dt);if(u.kind==='minion')tickMinion(u,dt);}
@@ -592,7 +622,7 @@ function step(dt){
   for(let i=0;i<3;i++)if(h.cd[i]>0)h.cd[i]-=dt;h.cdA-=dt;h.gold+=2*dt;h.earned+=2*dt;
   if(h.potT>0){h.potT-=dt;h.hp=Math.min(h.maxHp,h.hp+44*dt);if(Math.random()<.25)puff(new V(h.pos.x+rs(.6),1,h.pos.z+rs(.6)),0xff7a9a,.22,.6,new V(0,3,0));}
   if(h.recallT>0){h.recallT-=dt;if(Math.random()<.5)puff(new V(h.pos.x+rs(1),.3,h.pos.z+rs(1)),0x9fe0ff,.25,.8,new V(0,5,0));if(h.recallT<=0){h.pos.copy(h.home);h.kv.set(0,0,0);if(h===player)flash('Back at base! Open the Shop to spend your gold.');}}
-  if(h===player&&renderer.xr.isPresenting)autoBuy(h);if(h.buffT>0){h.buffT-=dt;if(Math.random()<.4)puff(new V(h.pos.x,.4,h.pos.z),h.e.c2,.3,.4);}
+  if(h.buffT>0){h.buffT-=dt;if(Math.random()<.4)puff(new V(h.pos.x,.4,h.pos.z),h.e.c2,.3,.4);}
   if(h.dashHit){const D=h.dashHit;D.t-=dt;aoe(h.pos,1.9,h.team,u=>{if(!D.hit.has(u)){D.hit.add(u);hurt(u,D.a.dmg,h);knock(u,D.dir,D.a.knock);}});if(D.t<=0)h.dashHit=null;}
   h.hp=Math.min(h.maxHp,h.hp+(d2(h.pos,nexi[h.team].pos)<9?90:3)*dt);
   let dr=h.face-h.mesh.rotation.y;dr=Math.atan2(Math.sin(dr),Math.cos(dr));h.mesh.rotation.y+=dr*Math.min(1,dt*12);
@@ -623,7 +653,7 @@ renderer.setAnimationLoop(()=>{
  if(state==='play'){
   if(paused){}else if(!over)step(dt);else{overT+=dt;hudAcc+=dt;if(hud3.visible&&hudAcc>.25){hudAcc=0;drawHud3();}
    const xs=renderer.xr.getSession();if(xs&&overT>1.5)for(const s of xs.inputSources)if(s.gamepad&&s.gamepad.buttons[0]&&s.gamepad.buttons[0].pressed){startGame(pick);break;}}
-  if(!paused)tickFx(dt);if(shake>0)shake=Math.max(0,shake-dt);}
+  if(!paused)tickFx(dt);if(shake>0)shake=Math.max(0,shake-dt);if(renderer.xr.isPresenting)tickShop3(dt);}
  updateCam(dt);bars();renderer.render(scene,camera);});
 
 /* ---------- select screen ---------- */
@@ -656,7 +686,7 @@ $('viewBtn').onclick=()=>setPreview(!preview);
  cv.addEventListener('wheel',e=>{if(!preview)return;e.preventDefault();headZ=Math.max(-1.6,Math.min(.8,headZ+e.deltaY*.002));},{passive:false});}
 let xrOK=false;
 async function enterVR(){try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);applyMode(true);
- s.addEventListener('end',()=>{applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}});}catch(err){flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');}}
+ s.addEventListener('end',()=>{closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}});}catch(err){flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');}}
 $('playVR').onclick=()=>{if(!xrOK)return;enterVR();startGame(pick);};
 (async()=>{try{if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))xrOK=true;}catch(e){}
  $('playVR').disabled=!xrOK;$('vrNote').textContent=xrOK?'Headset found. In VR the map sits on a table in front of you: left stick moves, trigger attacks, A / B / grip cast spells.':'No VR headset detected here. Open this page in the Meta Quest Browser to play in VR. If the button stays grey there, the page needs its own web address (like GitHub Pages).';})();

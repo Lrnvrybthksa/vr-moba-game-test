@@ -7,6 +7,7 @@ A small MOBA-style lane battle you can play on a phone, a computer or a Meta Que
 - AI allies and opponents, minions, towers and crystal cores
 - Gold from minions, kills and towers, and a shop with potions and 8 items
 - Recall to base, coin pop-ups, AI heroes that build items too
+- Shop keeps the game running; in VR it floats in front of you (Y opens it, point and pull the trigger to buy)
 - Table view previews the VR version without a headset
 
 ## Play
