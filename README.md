@@ -12,6 +12,9 @@ A small MOBA-style lane battle you can play on a phone, a computer or a Meta Que
 - Jungle monsters on the 3v3 map, with a Power Buff from the big camps
 - Sound effects, damage numbers, kill announcements and a respawn countdown
 - Pause menu (Esc) with sound, damage-number and camera settings; remembers your last picks
+- Hero skins (Classic, Lava, Blue Flame, Shadow, Gold, Neon)
+- Titan and Warden bosses on the 3v3 map, cannon minions, minions that scale over time
+- Career stats, quick match option, first-game tips, phone vibration, ultimate-ready glow
 - Table view previews the VR version without a headset
 
 ## Play
