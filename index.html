@@ -206,7 +206,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
  <div class="row"><button id="again" class="btn">Play again</button><button id="menu" class="btn ghost">Change hero or mode</button></div>
 </div></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="lib/three.r128.min.js"></script>
 <script>
 {
 const T=THREE,V=T.Vector3,$=id=>document.getElementById(id);
@@ -284,6 +284,9 @@ const ITEMS=[
 const ITM=Object.fromEntries(ITEMS.map(i=>[i.id,i]));
 const BUILD=['boots','crystal','heart','hourglass','blade','plate'];
 const SAVEK='kairo.v1';let save={};try{save=JSON.parse(localStorage.getItem(SAVEK)||'{}')||{};}catch(e){save={};}
+/* repair a damaged save so it can't stop the game from loading */
+{const obj=o=>o&&typeof o==='object'&&!Array.isArray(o),num=n=>Number.isFinite(n)?n:0;if(!obj(save))save={};if(!obj(save.skins))delete save.skins;
+ if(!obj(save.stats))delete save.stats;else{const s=save.stats;for(const k of['g','w','l','k','d','a'])s[k]=num(s[k]);if(!obj(s.hero))s.hero={};for(const k in s.hero)s.hero[k]=obj(s.hero[k])?{g:num(s.hero[k].g),w:num(s.hero[k].w)}:{g:0,w:0};}}
 function persist(){try{localStorage.setItem(SAVEK,JSON.stringify(save));}catch(e){}}
 let vibOn=save.vib!==false,lastVib=0,quick=false,waveN=0,wardenT=[0,0],tips=[];
 const SKINS=[{n:'Classic'},{n:'Lava',c:0xe0300f,c2:0xffb21a},{n:'Blue Flame',c:0x1a5bff,c2:0x7fe8ff},{n:'Shadow',c:0x2a2140,c2:0xb48cff},{n:'Gold',c:0xd9a520,c2:0xfff2a8},{n:'Neon',c:0x14e08a,c2:0xff3bd4}];
@@ -394,7 +397,7 @@ function tickFx(dt){
 /* ---------- units ---------- */
 let units=[],projs=[],heroes=[],towers=[],nexi=[];
 const barM={neutral:0xffd23a,me:0x5ce08a,ally:0x4fd1ff,foe:0xff5a5a};
-function unit(kind,team,mesh,hp,r,barW,barY,bm){dyn.add(mesh);const bar={w:barW,y:barY,color:bm||(team?barM.foe:barM.ally),visible:true};const u={kind,team,mesh,pos:mesh.position,hp,maxHp:hp,r,alive:true,bar,slow:0,slowT:0,stun:0,burn:0,burnT:0,burnSrc:null,dr:0,drT:0,kv:new V(),cdA:0,aggro:0,hurtT:9};units.push(u);return u;}
+function unit(kind,team,mesh,hp,r,barW,barY,bm){dyn.add(mesh);const bar={w:barW,y:barY,color:bm||(team?barM.foe:barM.ally),visible:true};const u={kind,team,mesh,pos:mesh.position,hp,maxHp:hp,r,alive:true,bar,slow:0,slowT:0,stun:0,burn:0,burnT:0,burnSrc:null,dr:0,drT:0,kv:new V(),cdA:0,aggro:0,hurtT:9,dot:0,dotT:0};units.push(u);return u;}
 function makeHeroMesh(ch,ringCol,isPlayer){
  const g=new T.Group(),S=(c,o)=>look(c,Object.assign({rough:.45},o||{})),mt=S(ch.c),ac=S(ch.c2),glow=S(ch.c2,{glow:1.2}),metal=S(0xcfd4de,{metal:.5,rough:.35}),skin=look(0xe9c9a6,{flat:false}),parts=[],dark=S(0x1a1030);
  const add=(geo,m,x,y,z,rx,ry,rz)=>{const p=part(geo,m,x,y,z,rx,ry,rz);parts.push(p);return p.o;};
@@ -462,6 +465,9 @@ const coreOpen=team=>towers.some(t=>t.team===team&&!t.alive);
 const targetable=u=>u.kind!=='nexus'||coreOpen(u.team);
 function nearest(from,team,range,filter){let best=null,bd=range;for(const u of units){if(!u.alive||u.team===team||(filter&&!filter(u)))continue;const d=d2(from,u.pos)-u.r;if(d<bd){bd=d;best=u;}}return best;}
 function foeHero(h,range){let best=null,bd=range;for(const o of heroes){if(!o.alive||o.team===h.team)continue;const d=d2(h.pos,o.pos);if(d<bd){bd=d;best=o;}}return best;}
+const dmgText=(u,n)=>floatText(String(Math.round(n)),u.pos,u===player?'#ff6a6a':'#ffffff',.7);
+/* burns and zones deal a little every frame: add it up and show one number every half second */
+function showDot(u){if(u.dot>=1)dmgText(u,u.dot);u.dot=u.dotT=0;}
 function hurt(u,amt,src,isBasic){
  if(!u.alive||over)return;
  if(u.kind==='nexus'&&!coreOpen(u.team)){if(src===player)flash('Break one of their towers first!');return;}
@@ -471,7 +477,7 @@ function hurt(u,amt,src,isBasic){
  if(u.drT>0)amt*=1-u.dr;
  if(u.kind==='hero'){amt*=1-u.st.dr;if(amt>0)stopRecall(u);}
  if(hs&&src.st.ls)src.hp=Math.min(src.maxHp,src.hp+amt*src.st.ls);
- if(dmgNums&&amt>=6&&(src===player||u===player))floatText(String(Math.round(amt)),u.pos,u===player?'#ff6a6a':'#ffffff',.7);
+ if(dmgNums&&(src===player||u===player)){if(amt>=6)dmgText(u,amt);else u.dot+=amt;}
  if(src===player&&isBasic)sfx('hit');
  if(u===player&&amt>15&&vibOn&&navigator.vibrate){const n=performance.now();if(n-lastVib>350){lastVib=n;try{navigator.vibrate(25);}catch(e){}}}
  u.hp-=amt;u.hurtT=0;if(u.hp<=0)kill(u,src);}
@@ -500,11 +506,11 @@ function recalc(h){const s={atk:0,as:1,ab:1,spd:1,cd:1,ls:0,dr:0};for(const id o
 function buy(h,id){if(!canBuy(h,id))return false;const it=ITM[id];h.gold-=it.cost;if(it.potion)h.potions++;else{h.items.push(id);if(it.st.hp){h.maxHp+=it.st.hp;h.hp+=it.st.hp;}recalc(h);}return true;}
 function sell(h,i){if(!atBase(h)||!h.items[i])return;const it=ITM[h.items[i]];h.items.splice(i,1);h.gold+=Math.floor(it.cost/2);if(it.st.hp){h.maxHp-=it.st.hp;h.hp=Math.min(h.hp,h.maxHp);}recalc(h);}
 function autoBuy(h){if(!atBase(h))return;const next=BUILD[h.items.length];if(next&&buy(h,next))return;if(h.potions<2&&h.gold>=(next?ITM[next].cost*0+50:50)&&(!next||h.gold<ITM[next].cost))buy(h,'potion');}
-function usePotion(h){if(!h||!h.alive||h.potions<=0||h.potT>0||paused)return;h.potions--;h.potT=5;ringFx(h.pos,1.6,0xff5a7a,.45);}
+function usePotion(h){if(!h||!h.alive||h.potions<=0||h.potT>0||paused)return;if(h.hp>=h.maxHp){if(h===player)flash('You are already at full health');return;}h.potions--;h.potT=5;ringFx(h.pos,1.6,0xff5a7a,.45);}
 function recall(h){if(!h||!h.alive||h.recallT>0||paused)return;if(atBase(h)){if(h===player)openShop();return;}h.recallT=3;if(h===player)flash('Recalling… stand still for 3 seconds');}
 function stopRecall(h){if(h.recallT>0){h.recallT=0;if(h===player)flash('Recall cancelled');}}
 function kill(u,src){
- u.hp=0;u.alive=false;reward(u,src);const c=u.kind==='hero'?u.e.c:TEAMC[u.team];
+ u.hp=0;u.alive=false;showDot(u);reward(u,src);const c=u.kind==='hero'?u.e.c:TEAMC[u.team];
  for(let i=0;i<10;i++)puff(new V(u.pos.x,1.2,u.pos.z),c,.4,.8,new V(rs(6),Math.random()*6,rs(6)));
  if(u.kind==='hero'){u.mesh.visible=false;u.dead=M.respawn+(u.lvl-1)*.8;u.shell.visible=false;u.drT=0;u.burnT=0;u.potT=0;u.recallT=0;u.pbT=0;kills[1-u.team]++;if(u===player)sfx('death');flash(ann||(u===player?'You were defeated!':u.team?`Enemy ${u.e.name} down!`:`Ally ${u.e.name} down`));ann=null;}
  else if(u.kind==='minion'||u.kind==='monster'){dyn.remove(u.mesh);freeObj(u.mesh);if(ann){flash(ann);ann=null;}}
@@ -512,7 +518,7 @@ function kill(u,src){
  else{u.cr.visible=false;u.bar.visible=false;endGame(u.team===1);}}
 const slow=(u,a,t)=>{u.slow=Math.max(u.slow,a);u.slowT=Math.max(u.slowT,t);};
 const stun=(u,t)=>{u.stun=Math.max(u.stun,t);};
-const burn=(u,dps,t,src)=>{u.burn=dps;u.burnT=t;u.burnSrc=src;};
+const burn=(u,dps,t,src)=>{if(u.burnT>0&&u.burn*u.burnT>dps*t)return;/* keep whichever burn has more damage left */u.burn=dps;u.burnT=t;u.burnSrc=src;};
 const knock=(u,dir,dist)=>{u.kv.x+=dir.x*dist*4;u.kv.z+=dir.z*dist*4;};
 function aoe(c,r,team,fn){for(const u of units)if(u.alive&&u.team!==team&&(u.kind==='hero'||u.kind==='minion'||u.kind==='monster')&&d2(c,u.pos)<r+u.r)fn(u);}
 /* round shots are drawn by the ball batch */
@@ -520,7 +526,7 @@ function ball(color,size){const m=new T.Object3D();m.ball=color;m.scale.setScala
 function homing(src,tgt,dmg,color,size,speed){const m=ball(color,size);m.position.set(src.pos.x,src.kind==='tower'?5.4:1.3,src.pos.z);dyn.add(m);projs.push({home:true,src,tgt,dmg,speed,m,color});}
 function shot(h,dir,o){const m=o.mesh||ball(o.color,o.size);m.position.set(h.pos.x+dir.x,1.3,h.pos.z+dir.z);dyn.add(m);projs.push({home:false,src:h,dir:dir.clone(),speed:o.speed,r:o.r,range:o.range,trav:0,pierce:!!o.pierce,hit:new Set(),onHit:o.onHit,m,trail:o.trail,color:o.color});}
 function tickProjs(dt){for(let i=projs.length-1;i>=0;i--){const p=projs[i];let done=false;
- if(p.home){const t=p.tgt;if(!t.alive)done=true;else{const v=new V(t.pos.x,t.kind==='nexus'?3:1.1,t.pos.z).sub(p.m.position),L=v.length(),step=p.speed*dt;if(L<=step+.3){hurt(t,p.dmg,p.src,p.basic);puff(p.m.position,p.color,.3,.25);done=true;}else p.m.position.addScaledVector(v,step/L);}}
+ if(p.home){const t=p.tgt;if(!t.alive||p.lost)done=true;else{const v=new V(t.pos.x,t.kind==='nexus'?3:1.1,t.pos.z).sub(p.m.position),L=v.length(),step=p.speed*dt;if(L<=step+.3){hurt(t,p.dmg,p.src,p.basic);puff(p.m.position,p.color,.3,.25);done=true;}else p.m.position.addScaledVector(v,step/L);}}
  else{const step=p.speed*dt;p.m.position.x+=p.dir.x*step;p.m.position.z+=p.dir.z*step;p.trav+=step;if(p.trail&&chance(.7,dt))puff(p.m.position,p.color,p.trail,.35);
   for(const u of units){if(!u.alive||u.team===p.src.team||u.kind==='tower'||u.kind==='nexus'||p.hit.has(u))continue;if(d2(p.m.position,u.pos)<p.r+u.r){p.hit.add(u);p.onHit(u);if(!p.pierce){done=true;break;}}}
   if(p.trav>p.range)done=true;}
@@ -566,7 +572,7 @@ function zone(h,tp,dir,a){const g=new T.Group(),p=tp.clone();g.position.copy(p);
   for(let j=0;j<2;j++){const c=new T.Mesh(ringG,new T.MeshBasicMaterial({color:a.color,transparent:true,opacity:.7}));c.rotation.x=Math.PI/2;c.scale.set(a.r*(.5+j*.5),a.r*(.5+j*.5),1);c.position.y=.3+j*.4;g.add(c);}}
  addFx(g,a.dur,(f,k,dt)=>{if(a.move)p.addScaledVector(dir,a.move*dt);g.position.copy(p);g.rotation.y+=dt*(a.style==='well'?-4:a.style==='tornado'?10:1);
   if(a.style==='blizzard'&&chance(.8,dt))puff(new V(p.x+rs(a.r),4,p.z+rs(a.r)),0xffffff,.2,.6,new V(0,-6,0),1);
-  aoe(p,a.r,h.team,u=>{hurt(u,a.dps*dt,h);if(a.slow)slow(u,a.slow,.3);if(a.pull){u.pos.x+=(p.x-u.pos.x)*Math.min(1,dt*2);u.pos.z+=(p.z-u.pos.z)*Math.min(1,dt*2);}});});}
+  aoe(p,a.r,h.team,u=>{hurt(u,a.dps*dt,h);if(a.slow)slow(u,a.slow,.3);if(a.pull&&!u.boss){u.pos.x+=(p.x-u.pos.x)*Math.min(1,dt*2);u.pos.z+=(p.z-u.pos.z)*Math.min(1,dt*2);}});});}
 function aiWants(h,i,foe,fd,hpF){const a=h.e.ab[i];
  if(!foe)return (a.k==='heal'||(a.k==='nova'&&a.heal))&&(hpF<.5||allyLow(h));
  switch(a.k){case'shot':return fd<a.range*.9;case'nova':return fd<a.r+.5||(!!a.heal&&hpF<.45);case'strike':return a.self?fd<a.r:fd<14;case'zone':return fd<(a.atTarget?12:9);
@@ -576,6 +582,7 @@ const allyLow=h=>heroes.some(o=>o!==h&&o.alive&&o.team===h.team&&o.hp/o.maxHp<.5
 
 /* ---------- unit updates ---------- */
 function tickStatus(u,dt){
+ if(u.dot>0&&(u.dotT+=dt)>=.5)showDot(u);
  if(u.stun>0)u.stun-=dt;if(u.slowT>0){u.slowT-=dt;if(u.slowT<=0)u.slow=0;}
  if(u.burnT>0){u.burnT-=dt;hurt(u,u.burn*dt,u.burnSrc);if(chance(.3,dt))puff(new V(u.pos.x,1+Math.random(),u.pos.z),0xff7a20,.25,.4,new V(0,2,0));}
  if(u.drT>0){u.drT-=dt;if(u.drT<=0){u.dr=0;if(u.shell)u.shell.visible=false;}}
@@ -730,7 +737,7 @@ function drawHud3(){const key=[player.el,player.lvl,player.alive||Math.ceil(play
 /* ---------- game flow ---------- */
 function clearDyn(){freeObj(dyn);while(dyn.children.length)dyn.remove(dyn.children[0]);camps=[];units=[];projs=[];heroes=[];fx.length=0;puffs.length=0;towers=[];nexi=[];}
 function startGame(el){
- clearDyn();buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
+ closeShop(); clearDyn();buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
  const fs=$('foeSel').value,teamA=[el,...shuffle(all.filter(k=>k!==el)).slice(0,n-1)];
  const teamB=n===1?[fs==='random'?shuffle(all.filter(k=>k!==el))[0]:fs]:shuffle(all.slice()).slice(0,n);
  const lanesA=n===1?[0]:[1,0,2],lanesB=n===1?[0]:[0,1,2];
@@ -770,7 +777,7 @@ function step(dt){
   if(!h.alive){h.dead-=dt;if(h.dead<=0){h.alive=true;h.hp=h.maxHp;h.pos.copy(h.home);h.kv.set(0,0,0);h.stun=h.slow=h.slowT=0;h.mesh.visible=true;h.retreat=false;}continue;}
   if(h.tbT>0){h.tbT-=dt;if(chance(.2,dt))puff(new V(h.pos.x+rs(.7),.5,h.pos.z+rs(.7)),0xff5a3a,.22,.5,new V(0,2,0));}if(h.pbT>0){h.pbT-=dt;if(chance(.3,dt))puff(new V(h.pos.x+rs(.7),1.6,h.pos.z+rs(.7)),0xb07bff,.22,.5,new V(0,2,0));}h.gold+=2*dt;h.earned+=2*dt;
   if(h.potT>0){h.potT-=dt;h.hp=Math.min(h.maxHp,h.hp+44*dt);if(chance(.25,dt))puff(new V(h.pos.x+rs(.6),1,h.pos.z+rs(.6)),0xff7a9a,.22,.6,new V(0,3,0));}
-  if(h.recallT>0){h.recallT-=dt;if(chance(.5,dt))puff(new V(h.pos.x+rs(1),.3,h.pos.z+rs(1)),0x9fe0ff,.25,.8,new V(0,5,0));if(h.recallT<=0){h.pos.copy(h.home);h.kv.set(0,0,0);if(h===player)flash('Back at base! Open the Shop to spend your gold.');}}
+  if(h.recallT>0){h.recallT-=dt;if(chance(.5,dt))puff(new V(h.pos.x+rs(1),.3,h.pos.z+rs(1)),0x9fe0ff,.25,.8,new V(0,5,0));if(h.recallT<=0){for(const p of projs)if(p.tgt===h)p.lost=true;/* shots in the air don't follow you home */h.pos.copy(h.home);h.kv.set(0,0,0);if(h===player)flash('Back at base! Open the Shop to spend your gold.');}}
   if(h.buffT>0){h.buffT-=dt;if(chance(.4,dt))puff(new V(h.pos.x,.4,h.pos.z),h.e.c2,.3,.4);}
   if(h.dashHit){const D=h.dashHit;D.t-=dt;aoe(h.pos,1.9,h.team,u=>{if(!D.hit.has(u)){D.hit.add(u);hurt(u,D.a.dmg,h);knock(u,D.dir,D.a.knock);}});if(D.t<=0)h.dashHit=null;}
   h.hp=Math.min(h.maxHp,h.hp+(d2(h.pos,nexi[h.team].pos)<9?90:3)*dt);
