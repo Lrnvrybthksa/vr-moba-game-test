@@ -162,6 +162,16 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
 @media (hover:hover) and (pointer:fine){#stick{display:none}}
 @media (pointer:coarse){.keys{display:none}}
 @media (max-width:420px){.hb .r span small{display:none}}
+/* small screens: things to buy come first, your own items below */
+@media (max-width:600px),(max-height:500px){.shopbox{display:flex;flex-direction:column}.shopbox>*{flex-shrink:0}.shopbox .inv{order:1;margin:12px 0 0}.slot.empty{display:none}}
+/* phone held sideways: slim team bars, minimap beside the buttons, Potion and Recall next to the spells */
+@media (pointer:coarse) and (max-height:500px){
+.hb .r{margin:0;padding:1px 0}.hb .r span{font-size:11px;line-height:1.2}.hb .r .bar,.hb .r.me .bar{height:5px;margin-top:1px}.hb .r .xp{height:2px;margin-top:1px}.hb{padding:4px 8px;gap:2px}
+#stick{width:110px;height:110px;bottom:max(12px,env(safe-area-inset-bottom))}#knob{width:48px;height:48px}
+.lcol{flex-direction:row-reverse;align-items:flex-end;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 116px)}.lrow{flex-direction:column;gap:4px}
+#shopBtn,#scoreBtn{min-height:38px;padding:0 10px;font-size:13px}#mini{width:80px;height:80px}#mini.big{width:170px;height:170px}
+.abil{bottom:max(10px,env(safe-area-inset-bottom))}#bP{right:180px;bottom:4px}#bB{right:174px;bottom:66px}
+.shop{place-items:start end;padding:8px}.shopbox{max-height:calc(100vh - 16px)}}
 </style>
 <div id="hud" hidden>
  <div class="top">
@@ -435,8 +445,8 @@ function setLvlBadge(h){h.badge.material.map=lvlTex(h.lvl);h.badge.material.need
 const minC=[0x3aa7d6,0xd64a4a],sieC=[0x2a6f9a,0x9a2a2a];
 function makeMinion(team,lane,off,siege){const g=new T.Object3D(),b={position:{y:siege?.6:.55}};
  const pw=(1+time/400)*(wardenT[team]>0?1.5:1),u=unit('minion',team,g,(siege?400:150)*(1+time/300)*(wardenT[team]>0?1.5:1),siege?.8:.55,siege?1.6:1.1,siege?2:1.7);Object.assign(u,{siege:!!siege,range:siege?6:1.6,pw,by:siege?.6:.55});
- const pts=M.lanes[lane].map(p=>new V(p[0],0,p[1]));if(team)pts.reverse();const d=dirTo(pts[0],pts[1]);
- u.pos.copy(pts[0]).addScaledVector(new V(-d.z,0,d.x),off).addScaledVector(d,-Math.abs(off)*.6);u.path=pts;u.wi=1;u.lane=lane;u.body=b;return u;}
+ const pts=M.lanes[lane].map(p=>new V(p[0],0,p[1]));if(team)pts.reverse();const d=dirTo(pts[0],pts[1]);/* the cannon minion walks behind the others */
+ u.pos.copy(pts[0]).addScaledVector(new V(-d.z,0,d.x),off).addScaledVector(d,siege?-2.2:-Math.abs(off)*.6);u.path=pts;u.wi=1;u.lane=lane;u.body=b;return u;}
 const MT=[{hp:420,r:.9,s:1,col:0x6b8a3a,dmg:24,gold:55,xp:70,resp:50,leash:14},{hp:900,r:1.4,s:1.5,col:0x8a4bd6,dmg:44,gold:90,xp:130,resp:50,leash:14},
  {hp:2000,r:2.3,s:2.4,col:0xc2402a,dmg:62,gold:150,xp:220,resp:120,leash:17,name:'Titan'},{hp:1700,r:2.1,s:2.2,col:0x2a8ac2,dmg:55,gold:150,xp:220,resp:120,leash:17,name:'Warden'}];
 const MONG=[];/* one merged shape per monster type, reused on respawn */
@@ -512,7 +522,7 @@ function stopRecall(h){if(h.recallT>0){h.recallT=0;if(h===player)flash('Recall c
 function kill(u,src){
  u.hp=0;u.alive=false;showDot(u);reward(u,src);const c=u.kind==='hero'?u.e.c:TEAMC[u.team];
  for(let i=0;i<10;i++)puff(new V(u.pos.x,1.2,u.pos.z),c,.4,.8,new V(rs(6),Math.random()*6,rs(6)));
- if(u.kind==='hero'){u.mesh.visible=false;u.dead=M.respawn+(u.lvl-1)*.8;u.shell.visible=false;u.drT=0;u.burnT=0;u.potT=0;u.recallT=0;u.pbT=0;kills[1-u.team]++;if(u===player)sfx('death');flash(ann||(u===player?'You were defeated!':u.team?`Enemy ${u.e.name} down!`:`Ally ${u.e.name} down`));ann=null;}
+ if(u.kind==='hero'){u.mesh.visible=false;u.dead=M.respawn+(u.lvl-1)*.8;u.shell.visible=false;u.drT=0;u.burnT=0;u.potT=0;u.recallT=0;u.pbT=0;u.buffT=0;u.chill=0;u.dashHit=null;kills[1-u.team]++;if(u===player)sfx('death');flash(ann||(u===player?'You were defeated!':u.team?`Enemy ${u.e.name} down!`:`Ally ${u.e.name} down`));ann=null;}
  else if(u.kind==='minion'||u.kind==='monster'){dyn.remove(u.mesh);freeObj(u.mesh);if(ann){flash(ann);ann=null;}}
  else if(u.kind==='tower'){u.sink=1;u.bar.visible=false;boom(u.pos,5,TEAMC[u.team]);flash(u.team?'Enemy tower destroyed! Their core is open.':'We lost a tower!');}
  else{u.cr.visible=false;u.bar.visible=false;endGame(u.team===1);}}
@@ -882,8 +892,9 @@ let xrOK=false;
 /* Quest: draw the edges of the view, where the lenses blur anyway, at lower detail. 0 = off, 1 = strongest. */
 const FOVEATION=.5;
 function setFoveation(s){s.requestAnimationFrame(()=>{const l=s.renderState.baseLayer;if(l&&'fixedFoveation' in l)l.fixedFoveation=FOVEATION;});}
-async function enterVR(){try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);setFoveation(s);applyMode(true);
- s.addEventListener('end',()=>{closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}});}catch(err){flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');}}
+async function enterVR(){let s=null;try{s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);setFoveation(s);applyMode(true);
+ s.addEventListener('end',()=>{closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}});}catch(err){if(s)try{await s.end();}catch(e){}/* don't leave a half-started session open */
+ flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');}}
 $('playVR').onclick=()=>{if(!xrOK)return;enterVR();startGame(pick);};
 (async()=>{try{if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))xrOK=true;}catch(e){}
  $('playVR').disabled=!xrOK;$('vrNote').textContent=xrOK?'Headset found. In VR the map sits on a table in front of you: left stick moves, trigger attacks, A / B / grip cast spells.':'No VR headset detected here. Open this page in the Meta Quest Browser to play in VR. If the button stays grey there, the page needs its own web address (like GitHub Pages).';})();
