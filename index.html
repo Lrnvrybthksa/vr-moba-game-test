@@ -320,17 +320,38 @@ const dyn=new T.Group();world.add(dyn);
 const matCache={};const mat=(c,op)=>matCache[c+'|'+op]||(matCache[c+'|'+op]=new T.MeshStandardMaterial({color:c,transparent:op!==undefined,opacity:op??1}));
 const trunkG=new T.CylinderGeometry(.25,.35,1.4,6),leafG=new T.ConeGeometry(1.6,3.6,7),stoneG=new T.DodecahedronGeometry(.45,0);
 const trunkM=new T.MeshStandardMaterial({color:0x5a3b25}),leafM=new T.MeshStandardMaterial({color:0x1f6b4a,flatShading:true}),stoneM=new T.MeshStandardMaterial({color:0x8d8aa6,flatShading:true});
-let outer=null;
-function flatMesh(geo,color,y,op){const m=new T.Mesh(geo,mat(color,op));m.rotation.x=-Math.PI/2;m.position.y=y;mapG.add(m);return m;}
-function strip(a,b,w,color,y){const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);const m=new T.Mesh(new T.PlaneGeometry(w,L),mat(color));m.rotation.order='YXZ';m.rotation.y=Math.atan2(dx,dz);m.rotation.x=-Math.PI/2;m.position.set((a[0]+b[0])/2,y,(a[1]+b[1])/2);mapG.add(m);}
+/* ---------- batching: fewer draw calls ----------
+   pack() merges many small parts into one mesh. Each vertex carries its own colour plus aMat = (glow, roughness, metalness); glow -1 means unlit.
+   batch() draws many copies of one shape in a single call; the copies are refilled every frame by syncBatches(). */
+function litMat(o){const m=new T.MeshStandardMaterial(Object.assign({vertexColors:true},o||{}));m.onBeforeCompile=sh=>{
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aMat;varying vec3 vMat;').replace('#include <begin_vertex>','#include <begin_vertex>\nvMat=aMat;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMat;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nroughnessFactor=vMat.y;metalnessFactor=vMat.z;if(vMat.x<-.5){totalEmissiveRadiance+=vColor.rgb;diffuseColor.rgb=vec3(0.);metalnessFactor=1.;}else totalEmissiveRadiance+=vColor.rgb*vMat.x;');};return m;}
+const litM=litMat(),litInstM=litMat(),discM=litMat({transparent:true,opacity:.22});
+const look=(c,o)=>Object.assign({c,glow:0,rough:1,metal:0,flat:true},o||{});
+function packGeo(parts){const P=[],N=[],C=[],A=[],col=new T.Color();for(const {o,geo,m} of parts){o.updateMatrix();const g=geo.index?geo.toNonIndexed():geo.clone();g.applyMatrix4(o.matrix);if(m.flat)g.computeVertexNormals();
+  const p=g.attributes.position.array,n=g.attributes.normal.array;col.set(m.c);for(let i=0;i<p.length;i+=3){P.push(p[i],p[i+1],p[i+2]);N.push(n[i],n[i+1],n[i+2]);C.push(col.r,col.g,col.b);A.push(m.glow,m.rough,m.metal);}}
+ const g=new T.BufferGeometry();[['position',P],['normal',N],['color',C],['aMat',A]].forEach(([k,a])=>g.setAttribute(k,new T.Float32BufferAttribute(a,3)));return g;}
+const part=(geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const o=new T.Object3D();o.position.set(x,y,z);o.rotation.set(rx,ry,rz);return{o,geo,m};};
+const inst=new T.Group();world.add(inst);const batches=[];
+function batch(geo,mat,cap){const b=new T.InstancedMesh(geo,mat,cap);b.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);b.instanceMatrix.setUsage(T.DynamicDrawUsage);b.instanceColor.setUsage(T.DynamicDrawUsage);b.frustumCulled=false;b.count=0;b.visible=false;b.cap=cap;inst.add(b);batches.push(b);return b;}
+const hexC={},rgb=c=>hexC[c]||(hexC[c]=new T.Color(c));
+/* adds one copy: position, turn around Y, scale, colour. Returns its index, or -1 when the batch is full. */
+function put(b,x,y,z,ry,k,color){const i=b.count;if(i>=b.cap)return -1;b.count++;const a=b.instanceMatrix.array,j=i*16,c=Math.cos(ry)*k,n=Math.sin(ry)*k;
+ a[j]=c;a[j+1]=0;a[j+2]=-n;a[j+3]=0;a[j+4]=0;a[j+5]=k;a[j+6]=0;a[j+7]=0;a[j+8]=n;a[j+9]=0;a[j+10]=c;a[j+11]=0;a[j+12]=x;a[j+13]=y;a[j+14]=z;a[j+15]=1;tint(b,i,color);return i;}
+function tint(b,i,color){const c=rgb(color),q=b.instanceColor.array;q[i*3]=c.r;q[i*3+1]=c.g;q[i*3+2]=c.b;}
+
+let outer=null,mapParts=[],discParts=[];
+function flat(geo,color,y,x=0,z=0,list=mapParts){list.push(part(geo,look(color,{flat:false}),x,y,z,-Math.PI/2));}
+function strip(a,b,w,color,y){const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);const p=part(new T.PlaneGeometry(w,L),look(color,{flat:false}),(a[0]+b[0])/2,y,(a[1]+b[1])/2);p.o.rotation.set(-Math.PI/2,Math.atan2(dx,dz),0,'YXZ');mapParts.push(p);}
 function buildMap(m){
  M=m;while(mapG.children.length){const c=mapG.children.pop();if(c.isInstancedMesh)c.dispose();if(c.geometry&&c.geometry!==trunkG&&c.geometry!==leafG&&c.geometry!==stoneG)c.geometry.dispose();}
- outer=flatMesh(new T.PlaneGeometry(260,260),0x1d3830,-.03);
- flatMesh(new T.PlaneGeometry(m.size[0],m.size[1]),0x24433a,0);
+ outer=new T.Mesh(new T.PlaneGeometry(260,260),mat(0x1d3830));outer.rotation.x=-Math.PI/2;outer.position.y=-.03;mapG.add(outer);
+ mapParts=[];discParts=[];flat(new T.PlaneGeometry(m.size[0],m.size[1]),0x24433a,0);
  strip(m.river[0],m.river[1],3.4,0x1f5f80,.015);
- for(const lane of m.lanes){for(let i=0;i<lane.length-1;i++)strip(lane[i],lane[i+1],m.laneW,0x6b5a45,.02);for(const p of lane){const c=flatMesh(new T.CircleGeometry(m.laneW/2,24),0x6b5a45,.021);c.position.x=p[0];c.position.z=p[1];}}
- m.nexus.forEach((p,t)=>{const c=flatMesh(new T.CircleGeometry(9,40),TEAMC[t],.03,.22);c.position.x=p[0];c.position.z=p[1];});
- (m.camps||[]).forEach(cp=>{const c=flatMesh(new T.CircleGeometry(cp[2]>=2?7:cp[2]?5:4,28),cp[2]>=2?0x14303a:0x1a2b24,.025);c.position.x=cp[0];c.position.z=cp[1];});
+ for(const lane of m.lanes){for(let i=0;i<lane.length-1;i++)strip(lane[i],lane[i+1],m.laneW,0x6b5a45,.02);for(const p of lane)flat(new T.CircleGeometry(m.laneW/2,24),0x6b5a45,.021,p[0],p[1]);}
+ m.nexus.forEach((p,t)=>flat(new T.CircleGeometry(9,40),TEAMC[t],.03,p[0],p[1],discParts));
+ (m.camps||[]).forEach(cp=>flat(new T.CircleGeometry(cp[2]>=2?7:cp[2]?5:4,28),cp[2]>=2?0x14303a:0x1a2b24,.025,cp[0],cp[1]));
+ mapG.add(new T.Mesh(packGeo(mapParts),litM),new T.Mesh(packGeo(discParts),discM));
  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;const pts=[];
  const nearLane=(x,z,pad)=>m.lanes.some(l=>l.some((p,i)=>i<l.length-1&&distSeg(x,z,p,l[i+1])<m.laneW/2+pad));
  for(let k=0;k<m.trees*6&&pts.length<m.trees;k++){const x=(rnd()-.5)*(m.size[0]+16),z=(rnd()-.5)*(m.size[1]+16);if(nearLane(x,z,2.5)||(m.camps||[]).some(c=>Math.hypot(x-c[0],z-c[1])<(c[2]>=2?9:6))||distSeg(x,z,m.river[0],m.river[1])<3||m.nexus.some(p=>Math.hypot(x-p[0],z-p[1])<13))continue;pts.push([x,z,.7+rnd()*.8]);}
@@ -356,23 +377,25 @@ function applyMode(vr){table.visible=floorGrid.visible=hud3.visible=vr;if(outer)
 const fx=[];const pG=new T.SphereGeometry(1,8,6),ringG=new T.TorusGeometry(1,.1,6,36);
 /* Frees GPU memory for a removed object. Geometry and materials reused by many units are kept. */
 let sharedRes=null;
-function freeObj(root){if(!sharedRes)sharedRes=new Set([pG,ringG,barG,barFgG,minG,sieG,barBgM,...Object.values(barM),...minM,...sieM]);
+function freeObj(root){if(!sharedRes)sharedRes=new Set([pG,ringG,litM,...MONG.filter(Boolean)]);
  root.traverse(o=>{if(o.geometry&&!o.isSprite&&!sharedRes.has(o.geometry))o.geometry.dispose();if(o.material&&!sharedRes.has(o.material))o.material.dispose();});}
 function addFx(m,life,upd){dyn.add(m);fx.push({m,t:0,life,upd});}
-function puff(p,color,size=.4,life=.5,vel=null,grow=1.6){const m=new T.Mesh(pG,new T.MeshBasicMaterial({color,transparent:true,opacity:.9}));m.position.copy(p);m.scale.setScalar(size);addFx(m,life,(f,k,dt)=>{if(vel)m.position.addScaledVector(vel,dt);m.scale.setScalar(size*(1+k*(grow-1)));m.material.opacity=.9*(1-k);});}
+/* Puffs are plain data; syncBatches() draws them all in one call. */
+const puffs=[];
+function puff(p,color,size=.4,life=.5,vel=null,grow=1.6){puffs.push({x:p.x,y:p.y,z:p.z,color,size,life,vel,grow,t:0});}
 function ringFx(p,r,color,life=.5,y=.3){const m=new T.Mesh(ringG,new T.MeshBasicMaterial({color,transparent:true,opacity:.9}));m.rotation.x=Math.PI/2;m.position.set(p.x,y,p.z);addFx(m,life,(f,k)=>{const s=.2+k*r;m.scale.set(s,s,1);m.material.opacity=.9*(1-k);});}
 function boom(p,r,c){ringFx(p,r,c,.5);for(let j=0;j<14;j++)puff(new V(p.x,1,p.z),c,.6,.6,new V(rs(r*1.6),Math.random()*6,rs(r*1.6)));}
-function tickFx(dt){for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.t+=dt;const k=Math.min(1,f.t/f.life);f.upd(f,k,dt);if(f.t>=f.life){dyn.remove(f.m);freeObj(f.m);fx.splice(i,1);}}}
+function tickFx(dt){
+ for(let i=puffs.length-1;i>=0;i--){const f=puffs[i];f.t+=dt;if(f.vel){f.x+=f.vel.x*dt;f.y+=f.vel.y*dt;f.z+=f.vel.z*dt;}if(f.t>=f.life){puffs[i]=puffs[puffs.length-1];puffs.pop();}}
+ for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.t+=dt;const k=Math.min(1,f.t/f.life);f.upd(f,k,dt);if(f.t>=f.life){dyn.remove(f.m);freeObj(f.m);fx.splice(i,1);}}}
 
 /* ---------- units ---------- */
 let units=[],projs=[],heroes=[],towers=[],nexi=[];
-const barBgM=new T.MeshBasicMaterial({color:0x111111}),barG=new T.PlaneGeometry(1,1),barFgG=new T.PlaneGeometry(1,1);barFgG.translate(.5,0,0);
-const barM={neutral:new T.MeshBasicMaterial({color:0xffd23a}),me:new T.MeshBasicMaterial({color:0x5ce08a}),ally:new T.MeshBasicMaterial({color:0x4fd1ff}),foe:new T.MeshBasicMaterial({color:0xff5a5a})};
-function makeBar(w,m,y){const g=new T.Group(),bg=new T.Mesh(barG,barBgM),fg=new T.Mesh(barFgG,m);bg.scale.set(w+.14,.36,1);fg.scale.set(w,.22,1);fg.position.set(-w/2,0,.01);g.add(bg,fg);g.position.y=y;g.userData={fg,w};return g;}
-function unit(kind,team,mesh,hp,r,barW,barY,bm){dyn.add(mesh);const bar=makeBar(barW,bm||(team?barM.foe:barM.ally),barY);mesh.add(bar);const u={kind,team,mesh,pos:mesh.position,hp,maxHp:hp,r,alive:true,bar,slow:0,slowT:0,stun:0,burn:0,burnT:0,burnSrc:null,dr:0,drT:0,kv:new V(),cdA:0,aggro:0,hurtT:9};units.push(u);return u;}
+const barM={neutral:0xffd23a,me:0x5ce08a,ally:0x4fd1ff,foe:0xff5a5a};
+function unit(kind,team,mesh,hp,r,barW,barY,bm){dyn.add(mesh);const bar={w:barW,y:barY,color:bm||(team?barM.foe:barM.ally),visible:true};const u={kind,team,mesh,pos:mesh.position,hp,maxHp:hp,r,alive:true,bar,slow:0,slowT:0,stun:0,burn:0,burnT:0,burnSrc:null,dr:0,drT:0,kv:new V(),cdA:0,aggro:0,hurtT:9};units.push(u);return u;}
 function makeHeroMesh(ch,ringCol,isPlayer){
- const g=new T.Group(),S=(c,o)=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.45,flatShading:true},o||{})),mt=S(ch.c),ac=S(ch.c2),glow=S(ch.c2,{emissive:ch.c2,emissiveIntensity:1.2}),metal=S(0xcfd4de,{metalness:.5,roughness:.35}),skin=new T.MeshStandardMaterial({color:0xe9c9a6}),dark=S(0x1a1030);
- const add=(geo,m,x,y,z,rx,ry,rz)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);g.add(o);return o;};
+ const g=new T.Group(),S=(c,o)=>look(c,Object.assign({rough:.45},o||{})),mt=S(ch.c),ac=S(ch.c2),glow=S(ch.c2,{glow:1.2}),metal=S(0xcfd4de,{metal:.5,rough:.35}),skin=look(0xe9c9a6,{flat:false}),parts=[],dark=S(0x1a1030);
+ const add=(geo,m,x,y,z,rx,ry,rz)=>{const p=part(geo,m,x,y,z,rx,ry,rz);parts.push(p);return p.o;};
  add(new T.CylinderGeometry(.5,.85,1.7,8),mt,0,.85,0);add(new T.CylinderGeometry(.53,.6,.18,8),ac,0,1.2,0);
  add(new T.SphereGeometry(.45,14,10),skin,0,2.05,0);add(new T.SphereGeometry(.07,6,4),dark,-.16,2.1,.4);add(new T.SphereGeometry(.07,6,4),dark,.16,2.1,.4);
  switch(ch.hat){
@@ -391,9 +414,9 @@ function makeHeroMesh(ch,ringCol,isPlayer){
   case'shield':add(new T.CylinderGeometry(.55,.55,.1,12),ac,-.82,1.2,.2,0,0,Math.PI/2);add(new T.SphereGeometry(.24,8,6),glow,.55,1.25,.55);break;
   case'guitar':add(new T.BoxGeometry(.55,.7,.15),ac,.3,1.05,.62,0,0,.5);add(new T.BoxGeometry(.1,.95,.08),S(0x3a2a20),.6,1.62,.62,0,0,.5);break;
   default:add(new T.SphereGeometry(.24,8,6),glow,.5,1.25,.6);}
- if(ringCol!==null)add(new T.TorusGeometry(1,isPlayer?.14:.09,6,28),new T.MeshBasicMaterial({color:ringCol}),0,.06,0,Math.PI/2);
- const orb=add(new T.IcosahedronGeometry(.34,0),glow,0,3.6,0);
- const shell=add(new T.SphereGeometry(1.5,14,10),new T.MeshStandardMaterial({color:0xc9925a,transparent:true,opacity:.35,flatShading:true}),0,1.2,0);shell.visible=false;
+ if(ringCol!==null)add(new T.TorusGeometry(1,isPlayer?.14:.09,6,28),look(ringCol,{glow:-1}),0,.06,0,Math.PI/2);
+ g.add(new T.Mesh(packGeo(parts),litM));const orb={y:3.6,ry:0,color:ch.c2};
+ const shell=new T.Mesh(new T.SphereGeometry(1.5,14,10),new T.MeshStandardMaterial({color:0xc9925a,transparent:true,opacity:.35,flatShading:true}));shell.position.y=1.2;shell.visible=false;g.add(shell);
  return {g,orb,shell};}
 function makeHero(el,team,idx,lane,isPlayer){
  const e=EL[el],{g,orb,shell}=makeHeroMesh(isPlayer?skinned(e,skinOf(el)):e,isPlayer?0x5ce08a:TEAMC[team],isPlayer);
@@ -401,21 +424,22 @@ function makeHero(el,team,idx,lane,isPlayer){
  const base=new V(M.nexus[team][0],0,M.nexus[team][1]),toC=dirTo(base,new V()),perp=new V(-toC.z,0,toC.x);
  const home=base.clone().addScaledVector(toC,7.6).addScaledVector(perp,(idx-(M.n-1)/2)*2.6);
  Object.assign(u,{lvl:1,xp:0,k:0,d:0,a:0,recent:new Map(),streak:0,multi:0,lastKill:-99,pbT:0,tbT:0,gold:quick?600:300,earned:0,cs:0,items:[],potions:0,potT:0,recallT:0,st:{atk:0,as:1,ab:1,spd:1,cd:1,ls:0,dr:0},cdMax:CD.slice(),el,e,orb,shell,lane,isPlayer:!!isPlayer,ai:!isPlayer,cd:[0,0,0],face:Math.atan2(toC.x,toC.z),dead:0,spd:e.spd,home,moving:false,moveDir:toC.clone(),think:1+Math.random(),retreat:false});
- u.pos.copy(home);u.badge=new T.Sprite(new T.SpriteMaterial({map:lvlTex(1),depthTest:true}));u.badge.scale.set(.8,.8,1);u.badge.position.set(-1.6,0,.02);u.bar.add(u.badge);heroes.push(u);return u;}
+ u.pos.copy(home);u.badge=new T.Sprite(new T.SpriteMaterial({map:lvlTex(1),depthTest:true}));u.badge.scale.set(.8,.8,1);dyn.add(u.badge);heroes.push(u);return u;}
 const lvlCache={};function lvlTex(l){if(lvlCache[l])return lvlCache[l];const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#1b1636';g.beginPath();g.arc(32,32,29,0,7);g.fill();g.lineWidth=5;g.strokeStyle='#ffd23a';g.stroke();g.fillStyle='#fff';g.font='bold 34px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(l,32,34);return lvlCache[l]=new T.CanvasTexture(c);}
 function setLvlBadge(h){h.badge.material.map=lvlTex(h.lvl);h.badge.material.needsUpdate=true;}
-const minG=new T.BoxGeometry(.9,.9,.9),minM=[new T.MeshStandardMaterial({color:0x3aa7d6,flatShading:true}),new T.MeshStandardMaterial({color:0xd64a4a,flatShading:true})];
-const sieG=new T.CylinderGeometry(.55,.75,1.1,8),sieM=[new T.MeshStandardMaterial({color:0x2a6f9a,flatShading:true}),new T.MeshStandardMaterial({color:0x9a2a2a,flatShading:true})];
-function makeMinion(team,lane,off,siege){const g=new T.Group(),b=new T.Mesh(siege?sieG:minG,siege?sieM[team]:minM[team]);b.position.y=siege?.6:.55;g.add(b);if(siege){const bar=new T.Mesh(new T.CylinderGeometry(.16,.16,1,6),sieM[team]);bar.rotation.x=Math.PI/2;bar.position.set(0,.9,.6);g.add(bar);}
+const minC=[0x3aa7d6,0xd64a4a],sieC=[0x2a6f9a,0x9a2a2a];
+function makeMinion(team,lane,off,siege){const g=new T.Object3D(),b={position:{y:siege?.6:.55}};
  const pw=(1+time/400)*(wardenT[team]>0?1.5:1),u=unit('minion',team,g,(siege?400:150)*(1+time/300)*(wardenT[team]>0?1.5:1),siege?.8:.55,siege?1.6:1.1,siege?2:1.7);Object.assign(u,{siege:!!siege,range:siege?6:1.6,pw,by:siege?.6:.55});
  const pts=M.lanes[lane].map(p=>new V(p[0],0,p[1]));if(team)pts.reverse();const d=dirTo(pts[0],pts[1]);
  u.pos.copy(pts[0]).addScaledVector(new V(-d.z,0,d.x),off).addScaledVector(d,-Math.abs(off)*.6);u.path=pts;u.wi=1;u.lane=lane;u.body=b;return u;}
 const MT=[{hp:420,r:.9,s:1,col:0x6b8a3a,dmg:24,gold:55,xp:70,resp:50,leash:14},{hp:900,r:1.4,s:1.5,col:0x8a4bd6,dmg:44,gold:90,xp:130,resp:50,leash:14},
  {hp:2000,r:2.3,s:2.4,col:0xc2402a,dmg:62,gold:150,xp:220,resp:120,leash:17,name:'Titan'},{hp:1700,r:2.1,s:2.2,col:0x2a8ac2,dmg:55,gold:150,xp:220,resp:120,leash:17,name:'Warden'}];
-function makeMonster(c){const ty=c[2]||0,D=MT[ty],k=D.s,g=new T.Group(),mt=new T.MeshStandardMaterial({color:D.col,flatShading:true}),eye=new T.MeshBasicMaterial({color:0xffe14a});
- const body=new T.Mesh(new T.DodecahedronGeometry(k,0),mt);body.position.y=k;g.add(body);
- for(const sx of[-1,1]){const e=new T.Mesh(new T.SphereGeometry(.14*k,6,4),eye);e.position.set(sx*.35*k,1.25*k,.88*k);g.add(e);const hn=new T.Mesh(new T.ConeGeometry(.16*k,.6*k,5),mt);hn.position.set(sx*.45*k,1.9*k,0);hn.rotation.z=-sx*.4;g.add(hn);}
- if(ty>=2){const glow=new T.MeshStandardMaterial({color:D.col,emissive:D.col,emissiveIntensity:1.2,flatShading:true});const cr=new T.Mesh(new T.TorusGeometry(.9*k,.08*k,6,20),glow);cr.rotation.x=Math.PI/2;cr.position.y=2.15*k;g.add(cr);for(let q=0;q<5;q++){const a=q/5*Math.PI*2,sp=new T.Mesh(new T.ConeGeometry(.12*k,.5*k,4),glow);sp.position.set(Math.cos(a)*.9*k,2.4*k,Math.sin(a)*.9*k);g.add(sp);}}
+const MONG=[];/* one merged shape per monster type, reused on respawn */
+function monsterGeo(ty){if(MONG[ty])return MONG[ty];const D=MT[ty],k=D.s,mt=look(D.col),eye=look(0xffe14a,{glow:-1}),P=[part(new T.DodecahedronGeometry(k,0),mt)];
+ for(const sx of[-1,1])P.push(part(new T.SphereGeometry(.14*k,6,4),eye,sx*.35*k,.25*k,.88*k),part(new T.ConeGeometry(.16*k,.6*k,5),mt,sx*.45*k,.9*k,0,0,0,-sx*.4));
+ if(ty>=2){const glow=look(D.col,{glow:1.2});P.push(part(new T.TorusGeometry(.9*k,.08*k,6,20),glow,0,1.15*k,0,Math.PI/2));for(let q=0;q<5;q++){const a=q/5*Math.PI*2;P.push(part(new T.ConeGeometry(.12*k,.5*k,4),glow,Math.cos(a)*.9*k,1.4*k,Math.sin(a)*.9*k));}}
+ sharedRes=null;return MONG[ty]=packGeo(P);}
+function makeMonster(c){const ty=c[2]||0,D=MT[ty],k=D.s,g=new T.Group(),body=new T.Mesh(monsterGeo(ty),litM);body.position.y=k;g.add(body);
  const u=unit('monster',2,g,D.hp,D.r,1.6*k,2.8*k+(ty>=2?.6:0),barM.neutral);u.pos.set(c[0],0,c[1]);g.rotation.y=Math.atan2(-c[0],-c[1]);Object.assign(u,{camp:c,ty,D,big:ty===1,boss:ty>=2,home:new V(c[0],0,c[1]),tgt:null,body,by:k,slamT:4});return u;}
 function tickMonsters(dt){for(const cp of camps){const m=cp.u;
  if(!m||!m.alive){cp.t-=dt;if(cp.t<=0){cp.u=makeMonster(cp.c);}continue;}
@@ -425,8 +449,7 @@ function tickMonsters(dt){for(const cp of camps){const m=cp.u;
  const go=(p,sp)=>{const dx=p.x-m.pos.x,dz=p.z-m.pos.z,L=Math.hypot(dx,dz)||1;m.pos.x+=dx/L*sp*dt;m.pos.z+=dz/L*sp*dt;m.mesh.rotation.y=Math.atan2(dx,dz);};
  if(m.tgt){if(d2(m.pos,m.tgt.pos)-m.tgt.r-m.r<1.4){if(m.cdA<=0){m.cdA=1.1;hurt(m.tgt,m.D.dmg,m);m.body.position.y=m.by+.5;}}else go(m.tgt.pos,4.6*(1-m.slow));}
  else if(d2(m.pos,m.home)>.6)go(m.home,7);else m.hp=Math.min(m.maxHp,m.hp+m.maxHp*.2*dt);}}
-function makeTower(team,lane,x,z){const g=new T.Group(),base=new T.Mesh(new T.CylinderGeometry(1.3,1.7,4.5,8),new T.MeshStandardMaterial({color:0x8d8aa6,flatShading:true})),cr=new T.Mesh(new T.OctahedronGeometry(.8,0),new T.MeshStandardMaterial({color:TEAMC[team],emissive:TEAMC[team],emissiveIntensity:1.1,flatShading:true}));base.position.y=2.25;cr.position.y=5.4;
- const rng=new T.Mesh(new T.RingGeometry(10.2,10.5,64),new T.MeshBasicMaterial({color:TEAMC[team],transparent:true,opacity:.25,side:T.DoubleSide}));rng.rotation.x=-Math.PI/2;rng.position.y=.05;g.add(base,cr,rng);
+function makeTower(team,lane,x,z){const g=new T.Object3D(),cr={rotation:{y:0}};
  const u=unit('tower',team,g,quick?840:1400,1.6,3,7);u.pos.set(x,0,z);Object.assign(u,{cr,tgt:null,sink:0,lane});towers.push(u);return u;}
 function makeNexus(team){const g=new T.Group(),ped=new T.Mesh(new T.CylinderGeometry(3,3.6,1,10),new T.MeshStandardMaterial({color:0x6d6a86,flatShading:true})),cr=new T.Mesh(new T.OctahedronGeometry(2,0),new T.MeshStandardMaterial({color:TEAMC[team],emissive:TEAMC[team],emissiveIntensity:.9,flatShading:true}));ped.position.y=.5;cr.position.y=3.6;g.add(ped,cr);
  const u=unit('nexus',team,g,(1600+400*(M.n-1))*(quick?.6:1),3,4,6.8);u.pos.set(M.nexus[team][0],0,M.nexus[team][1]);u.cr=cr;nexi[team]=u;return u;}
@@ -452,7 +475,7 @@ function hurt(u,amt,src,isBasic){
  u.hp-=amt;u.hurtT=0;if(u.hp<=0)kill(u,src);}
 const ftCache={};let ftCount=0;
 function floatText(t,p,col='#ffd23a',sc=1){const key=t+col;let tex=ftCache[key];if(!tex){if(ftCount>400){for(const k in ftCache){ftCache[k].dispose();delete ftCache[k];}ftCount=0;}const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.font='bold 40px "Chakra Petch",sans-serif';g.textAlign='center';g.lineWidth=6;g.strokeStyle='#1a1030';g.strokeText(t,128,46);g.fillStyle=col;g.fillText(t,128,46);tex=ftCache[key]=new T.CanvasTexture(c);ftCount++;}
- const sp=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthTest:false}));sp.scale.set(5.2*sc,1.3*sc,1);sp.position.set(p.x+rs(.6),2.8,p.z+rs(.6));addFx(sp,.9,(f,k)=>{sp.position.y=2.8+k*2.2;sp.material.opacity=1-k*k;});}
+ const sp=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthTest:false}));sp.scale.set(5.2*sc,1.3*sc,1);sp.renderOrder=2;sp.position.set(p.x+rs(.6),2.8,p.z+rs(.6));addFx(sp,.9,(f,k)=>{sp.position.y=2.8+k*2.2;sp.material.opacity=1-k*k;});}
 function giveGold(h,g,at){h.gold+=g;h.earned+=g;if(h===player&&at){floatText('+'+g,at);sfx('gold');}}
 const xpNeed=l=>80+50*l;
 function giveXp(h,x){if(h.lvl>=12)return;h.xp+=x;while(h.lvl<12&&h.xp>=xpNeed(h.lvl)){h.xp-=xpNeed(h.lvl);h.lvl++;h.maxHp+=60;h.hp+=60;setLvlBadge(h);if(h.alive)ringFx(h.pos,2.2,0xffd23a,.6);if(h===player){if(h.alive)floatText('Level '+h.lvl,h.pos,'#9fe0ff',1.1);sfx('lvl');}}}
@@ -490,8 +513,10 @@ const stun=(u,t)=>{u.stun=Math.max(u.stun,t);};
 const burn=(u,dps,t,src)=>{u.burn=dps;u.burnT=t;u.burnSrc=src;};
 const knock=(u,dir,dist)=>{u.kv.x+=dir.x*dist*4;u.kv.z+=dir.z*dist*4;};
 function aoe(c,r,team,fn){for(const u of units)if(u.alive&&u.team!==team&&(u.kind==='hero'||u.kind==='minion'||u.kind==='monster')&&d2(c,u.pos)<r+u.r)fn(u);}
-function homing(src,tgt,dmg,color,size,speed){const m=new T.Mesh(pG,new T.MeshBasicMaterial({color}));m.scale.setScalar(size);m.position.set(src.pos.x,src.kind==='tower'?5.4:1.3,src.pos.z);dyn.add(m);projs.push({home:true,src,tgt,dmg,speed,m,color});}
-function shot(h,dir,o){const m=o.mesh||new T.Mesh(pG,new T.MeshBasicMaterial({color:o.color}));if(!o.mesh)m.scale.setScalar(o.size);m.position.set(h.pos.x+dir.x,1.3,h.pos.z+dir.z);dyn.add(m);projs.push({home:false,src:h,dir:dir.clone(),speed:o.speed,r:o.r,range:o.range,trav:0,pierce:!!o.pierce,hit:new Set(),onHit:o.onHit,m,trail:o.trail,color:o.color});}
+/* round shots are drawn by the ball batch */
+function ball(color,size){const m=new T.Object3D();m.ball=color;m.scale.setScalar(size);return m;}
+function homing(src,tgt,dmg,color,size,speed){const m=ball(color,size);m.position.set(src.pos.x,src.kind==='tower'?5.4:1.3,src.pos.z);dyn.add(m);projs.push({home:true,src,tgt,dmg,speed,m,color});}
+function shot(h,dir,o){const m=o.mesh||ball(o.color,o.size);m.position.set(h.pos.x+dir.x,1.3,h.pos.z+dir.z);dyn.add(m);projs.push({home:false,src:h,dir:dir.clone(),speed:o.speed,r:o.r,range:o.range,trav:0,pierce:!!o.pierce,hit:new Set(),onHit:o.onHit,m,trail:o.trail,color:o.color});}
 function tickProjs(dt){for(let i=projs.length-1;i>=0;i--){const p=projs[i];let done=false;
  if(p.home){const t=p.tgt;if(!t.alive)done=true;else{const v=new V(t.pos.x,t.kind==='nexus'?3:1.1,t.pos.z).sub(p.m.position),L=v.length(),step=p.speed*dt;if(L<=step+.3){hurt(t,p.dmg,p.src,p.basic);puff(p.m.position,p.color,.3,.25);done=true;}else p.m.position.addScaledVector(v,step/L);}}
  else{const step=p.speed*dt;p.m.position.x+=p.dir.x*step;p.m.position.z+=p.dir.z*step;p.trav+=step;if(p.trail&&Math.random()<.7)puff(p.m.position,p.color,p.trail,.35);
@@ -629,7 +654,7 @@ function renderShop(){const h=player,base=atBase(h),st=h.st;
  $('inv').innerHTML=[0,1,2,3,4,5].map(i=>{const id=h.items[i];if(!id)return '<div class="slot empty"></div>';const it=ITM[id];return `<div class="slot">${gem(it.c)}<small>${it.name}</small>${base?`<button data-sell="${i}">Sell ${Math.floor(it.cost/2)}</button>`:''}</div>`;}).join('')+`<div class="slot">${gem('#ff5a7a')}<small>Potions ×${h.potions}</small></div>`;
  $('items').innerHTML=ITEMS.map(it=>`<button class="item" data-buy="${it.id}" ${canBuy(h,it.id)?'':'disabled'}>${gem(it.c)}<span><b>${it.name}</b><small>${it.desc}</small></span><em>${it.cost}</em></button>`).join('');}
 const SW=1024,SH=920,scv=document.createElement('canvas');scv.width=SW;scv.height=SH;const sx=scv.getContext('2d'),stex=new T.CanvasTexture(scv);
-const shop3=new T.Mesh(new T.PlaneGeometry(.95,.95*SH/SW),new T.MeshBasicMaterial({map:stex,transparent:true}));shop3.visible=false;scene.add(shop3);
+const shop3=new T.Mesh(new T.PlaneGeometry(.95,.95*SH/SW),new T.MeshBasicMaterial({map:stex,transparent:true}));shop3.visible=false;shop3.renderOrder=3;scene.add(shop3);
 let shopRects=[],shopHover=null,shop3Acc=0;
 const ray=new T.Raycaster(),tm=new T.Matrix4();
 const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i),ln=new T.Line(new T.BufferGeometry().setFromPoints([new V(0,0,0),new V(0,0,-1)]),new T.LineBasicMaterial({color:0xffd23a}));ln.visible=false;c.add(ln);c.userData.ln=ln;scene.add(c);c.addEventListener('select',()=>vrClick(c));return c;});
@@ -692,7 +717,7 @@ function drawHud3(){const g=hx;g.clearRect(0,0,1024,320);g.fillStyle='rgba(18,15
  g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText(over?($('overT').textContent+'! Pull a trigger to play again'):(msgT>0?msgText:'Left stick moves · trigger attacks · Y opens the shop'),40,262);htex.needsUpdate=true;}
 
 /* ---------- game flow ---------- */
-function clearDyn(){freeObj(dyn);while(dyn.children.length)dyn.remove(dyn.children[0]);camps=[];units=[];projs=[];heroes=[];fx.length=0;towers=[];nexi=[];}
+function clearDyn(){freeObj(dyn);while(dyn.children.length)dyn.remove(dyn.children[0]);camps=[];units=[];projs=[];heroes=[];fx.length=0;puffs.length=0;towers=[];nexi=[];}
 function startGame(el){
  clearDyn();buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
  const fs=$('foeSel').value,teamA=[el,...shuffle(all.filter(k=>k!==el)).slice(0,n-1)];
@@ -739,7 +764,7 @@ function step(dt){
   if(h.dashHit){const D=h.dashHit;D.t-=dt;aoe(h.pos,1.9,h.team,u=>{if(!D.hit.has(u)){D.hit.add(u);hurt(u,D.a.dmg,h);knock(u,D.dir,D.a.knock);}});if(D.t<=0)h.dashHit=null;}
   h.hp=Math.min(h.maxHp,h.hp+(d2(h.pos,nexi[h.team].pos)<9?90:3)*dt);
   let dr=h.face-h.mesh.rotation.y;dr=Math.atan2(Math.sin(dr),Math.cos(dr));h.mesh.rotation.y+=dr*Math.min(1,dt*12);
-  h.orb.position.y=3.6+Math.sin(time*3+h.lane+h.team)*.15;h.orb.rotation.y+=dt*2;}
+  h.orb.y=3.6+Math.sin(time*3+h.lane+h.team)*.15;h.orb.ry+=dt*2;}
  towers.forEach(t=>tickTower(t,dt));nexi.forEach(n=>{n.cr.rotation.y+=dt*.6;});
  for(const u of units)if(u.alive&&(u.kind==='hero'||u.kind==='minion'))constrain(u,dt);
  const ms=units.filter(u=>u.alive&&u.kind==='minion');
@@ -760,7 +785,40 @@ function updateCam(dt){
  camera.position.x+=(p.x-fx_*back-camera.position.x)*k;camera.position.y+=(h-camera.position.y)*k;camera.position.z+=(p.z-fz*back-camera.position.z)*k;
  if(shake>0){camera.position.x+=rs(shake);camera.position.y+=rs(shake);}
  camera.lookAt(p.x+fx_*ahead,0,p.z+fz*ahead);camPos.copy(camera.position);}
-function bars(){for(const u of units){if(!u.alive)continue;const b=u.bar;b.userData.fg.scale.x=b.userData.w*Math.max(0,u.hp/u.maxHp);b.lookAt(camPos.x,camPos.y,camPos.z);}}
+/* one batch per shape; the last number is the most copies it can show */
+const one=(geo,m)=>packGeo([part(geo,m)]);
+const minB=batch(one(new T.BoxGeometry(.9,.9,.9),look(0xffffff)),litInstM,256),
+ sieB=batch(packGeo([part(new T.CylinderGeometry(.55,.75,1.1,8),look(0xffffff)),part(new T.CylinderGeometry(.16,.16,1,6),look(0xffffff),0,.3,.6,Math.PI/2)]),litInstM,128),
+ orbB=batch(one(new T.IcosahedronGeometry(.34,0),look(0xffffff,{glow:1.2,rough:.45})),litInstM,12),
+ towB=batch(one(new T.CylinderGeometry(1.3,1.7,4.5,8),look(0x8d8aa6)),litInstM,16),
+ tcrB=batch(one(new T.OctahedronGeometry(.8,0),look(0xffffff,{glow:1.1})),litInstM,16),
+ trgB=batch(new T.RingGeometry(10.2,10.5,64).rotateX(-Math.PI/2),new T.MeshBasicMaterial({transparent:true,opacity:.25,side:T.DoubleSide}),16),
+ barB=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial(),1024),
+ balB=batch(pG,new T.MeshBasicMaterial(),128);
+/* puffs also fade, so each copy carries its own opacity */
+const puffA=new T.InstancedBufferAttribute(new Float32Array(600),1).setUsage(T.DynamicDrawUsage),puffM=new T.MeshBasicMaterial({transparent:true,depthWrite:false});
+puffM.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float iA;varying float vA;').replace('#include <begin_vertex>','#include <begin_vertex>\nvA=iA;');sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vA;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.a*=vA;');};
+const pufB=batch(pG.clone().setAttribute('iA',puffA),puffM,600);pufB.renderOrder=1;
+const camL=new V(),bx=new V(),by=new V(),bz=new V();
+function putBar(x,y,z,off,w,h,front,color){const i=barB.count;if(i>=barB.cap)return;barB.count++;const a=barB.instanceMatrix.array,j=i*16;
+ a[j]=bx.x*w;a[j+1]=bx.y*w;a[j+2]=bx.z*w;a[j+3]=0;a[j+4]=by.x*h;a[j+5]=by.y*h;a[j+6]=by.z*h;a[j+7]=0;a[j+8]=bz.x;a[j+9]=bz.y;a[j+10]=bz.z;a[j+11]=0;
+ a[j+12]=x+bx.x*off+bz.x*front;a[j+13]=y+bx.y*off+bz.y*front;a[j+14]=z+bx.z*off+bz.z*front;a[j+15]=1;tint(barB,i,color);}
+function syncBatches(){for(const b of batches)b.count=0;
+ world.updateMatrixWorld();world.worldToLocal(camL.copy(camPos));
+ for(const u of units){const p=u.pos,ry=u.mesh.rotation.y;
+  if(u.kind==='tower'){if(u.alive||u.sink>0){put(towB,p.x,p.y+2.25,p.z,0,1,0xffffff);put(tcrB,p.x,p.y+5.4,p.z,u.cr.rotation.y,1,TEAMC[u.team]);put(trgB,p.x,p.y+.05,p.z,0,1,TEAMC[u.team]);}}
+  if(u.badge)u.badge.visible=u.alive;
+  if(!u.alive)continue;
+  if(u.kind==='minion')put(u.siege?sieB:minB,p.x,p.y+u.body.position.y,p.z,ry,1,(u.siege?sieC:minC)[u.team]);
+  else if(u.kind==='hero')put(orbB,p.x,p.y+u.orb.y,p.z,ry+u.orb.ry,1,u.orb.color);
+  const b=u.bar;if(!b.visible)continue;const y=p.y+b.y,f=Math.max(0,u.hp/u.maxHp);
+  bz.set(camL.x-p.x,camL.y-y,camL.z-p.z).normalize();bx.set(bz.z,0,-bz.x);if(bx.lengthSq()<1e-8)bx.set(1,0,0);bx.normalize();by.crossVectors(bz,bx);
+  putBar(p.x,y,p.z,0,b.w+.14,.36,0,0x111111);if(f>0)putBar(p.x,y,p.z,b.w*(f-1)/2,b.w*f,.22,.01,b.color);
+  if(u.badge)u.badge.position.set(p.x,y,p.z).addScaledVector(bx,-1.6).addScaledVector(bz,.02);}
+ for(const p of projs)if(p.m.ball!==undefined)put(balB,p.m.position.x,p.m.position.y,p.m.position.z,0,p.m.scale.x,p.m.ball);
+ for(const f of puffs){const k=f.t/f.life,i=put(pufB,f.x,f.y,f.z,0,f.size*(1+k*(f.grow-1)),f.color);if(i<0)break;puffA.array[i]=.9*(1-k);}
+ puffA.updateRange.count=pufB.count;puffA.needsUpdate=pufB.count>0;
+ for(const b of batches){b.visible=b.count>0;if(!b.visible)continue;b.instanceMatrix.updateRange.count=b.count*16;b.instanceColor.updateRange.count=b.count*3;b.instanceMatrix.needsUpdate=b.instanceColor.needsUpdate=true;}}
 
 renderer.setAnimationLoop(()=>{
  const dt=Math.min(.05,clock.getDelta());
@@ -768,7 +826,7 @@ renderer.setAnimationLoop(()=>{
   if(paused){}else if(!over)step(dt);else{overT+=dt;hudAcc+=dt;if(hud3.visible&&hudAcc>.25){hudAcc=0;drawHud3();}
    const xs=renderer.xr.getSession();if(xs&&overT>1.5){const down=[...xs.inputSources].some(s=>s.gamepad&&s.gamepad.buttons[0]&&s.gamepad.buttons[0].pressed);if(!down)trigFree=true;else if(trigFree)startGame(pick);}}
   if(!paused)tickFx(dt);if(shake>0)shake=Math.max(0,shake-dt);if(renderer.xr.isPresenting)tickShop3(dt);}
- updateCam(dt);bars();renderer.render(scene,camera);});
+ updateCam(dt);syncBatches();renderer.render(scene,camera);});
 
 /* ---------- select screen ---------- */
 function renderModes(){$('modes').innerHTML=Object.entries(MAPS).map(([k,m])=>`<button class="mode" data-m="${k}" aria-pressed="${k===mode}"><b>${m.mode} · ${m.name}</b><small>${m.blurb}</small></button>`).join('');$('foeWrap').hidden=MAPS[mode].n>1;}
@@ -776,7 +834,7 @@ $('modes').addEventListener('click',e=>{const b=e.target.closest('.mode');if(b&&
 const PORT={};
 let PR=null;
 function portrait(ch){try{if(!PR){const r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(200,240);r.setPixelRatio(1);const sc=new T.Scene();sc.add(new T.HemisphereLight(0xe8e4ff,0x302040,1.1));const l=new T.DirectionalLight(0xffffff,.9);l.position.set(3,5,6);sc.add(l);const c=new T.PerspectiveCamera(30,200/240,.1,50);c.position.set(1.8,2.6,6.2);c.lookAt(0,1.55,0);PR={r,sc,c};}
- const {g,orb}=makeHeroMesh(ch,null,false);orb.visible=false;g.rotation.y=.35;PR.sc.add(g);PR.r.render(PR.sc,PR.c);const url=PR.r.domElement.toDataURL('image/png');PR.sc.remove(g);freeObj(g);return url;}catch(err){return null;}}
+ const {g}=makeHeroMesh(ch,null,false);g.rotation.y=.35;PR.sc.add(g);PR.r.render(PR.sc,PR.c);const url=PR.r.domElement.toDataURL('image/png');PR.sc.remove(g);freeObj(g);return url;}catch(err){return null;}}
 for(const [k,ch] of Object.entries(EL))PORT[k]=portrait(skinned(ch,skinOf(k)));
 function renderSkins(){const e=EL[pick],cur=(save.skins||{})[pick]||0;$('skins').innerHTML=SKINS.map((sk,i)=>`<button class="skin" data-skin="${i}" aria-pressed="${i===cur}" style="--a:${hex(sk.c||e.c)};--b:${hex(sk.c2||e.c2)}"><i></i>${sk.n}</button>`).join('');}
 $('skins').addEventListener('click',ev=>{const b=ev.target.closest('[data-skin]');if(!b)return;(save.skins||(save.skins={}))[pick]=+b.dataset.skin;persist();PORT[pick]=portrait(skinned(EL[pick],skinOf(pick)));const img=$('picks').querySelector(`[data-el="${pick}"] img`);if(img&&PORT[pick])img.src=PORT[pick];renderSkins();});
