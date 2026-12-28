@@ -21,5 +21,5 @@ A small MOBA-style lane battle you can play on a phone, a computer or a Meta Que
 
 Open the GitHub Pages link for this repo. On a Quest, open it in the Meta Quest Browser and tap **Play in VR**.
 
-**Quest controls:** left stick moves, either trigger attacks, A / B cast spells, right grip casts the ultimate.
+**Quest controls:** left stick moves, either trigger attacks, A / B cast spells, right grip casts the ultimate. Left grip drinks a potion, X recalls, Y opens the shop, and pressing the right stick opens the menu (pause, change hero or mode, settings, leave VR).
 **Phone:** joystick plus Attack, Q, E and R buttons. **Keyboard:** WASD, Space, Q / E / R.

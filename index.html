@@ -82,7 +82,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
   <p><b>Gold and shop:</b> earn gold over time, plus 22 for each minion you finish off, 150 for a hero kill and 100 when your team breaks a tower. Open the Shop at your base to buy potions and items that boost attack, spells, speed, health and more. Recall (B) teleports you home after 3 seconds standing still. The game keeps going while the shop is open, so watch your back!</p>
   <p><b>Phone:</b> left stick moves. Hold Attack, tap Q, E and R for spells. Spells aim at the nearest enemy hero automatically.</p>
   <p><b>Keyboard:</b> WASD or arrows move, hold Space to attack, Q / E / R (or 1 / 2 / 3) cast.</p>
-  <p><b>Meta Quest:</b> the map sits on a table in front of you. Left stick moves, either trigger attacks, A = Q, B = E, right grip = ultimate, left grip = potion, X = recall, Y = open or close the shop. Point a controller at the shop screen and pull the trigger to buy.</p>
+  <p><b>Meta Quest:</b> the map sits on a table in front of you. Left stick moves, either trigger attacks, A = Q, B = E, right grip = ultimate, left grip = potion, X = recall, Y = open or close the shop, press the right stick = menu (pause, change hero, settings, leave VR). Point a controller at the shop or menu and pull the trigger to choose.</p>
  </details>
 </div></div>
 
@@ -470,7 +470,7 @@ function makeNexus(team){const g=new T.Group(),ped=new T.Mesh(new T.CylinderGeom
  const u=unit('nexus',team,g,(1600+400*(M.n-1))*(quick?.6:1),3,4,6.8);u.pos.set(M.nexus[team][0],0,M.nexus[team][1]);u.cr=cr;nexi[team]=u;return u;}
 
 /* ---------- combat ---------- */
-let state='select',over=false,overT=0,trigFree=false,time=0,shake=0,waveT=3,player=null,kills=[0,0],diff=1,pick='fire';
+let state='select',over=false,overT=0,time=0,shake=0,waveT=3,player=null,kills=[0,0],diff=1,pick='fire';
 const coreOpen=team=>towers.some(t=>t.team===team&&!t.alive);
 const targetable=u=>u.kind!=='nexus'||coreOpen(u.team);
 function nearest(from,team,range,filter){let best=null,bd=range;for(const u of units){if(!u.alive||u.team===team||(filter&&!filter(u)))continue;const d=d2(from,u.pos)-u.r;if(d<bd){bd=d;best=u;}}return best;}
@@ -676,11 +676,12 @@ function renderShop(){const h=player,base=atBase(h),st=h.st;
  $('inv').innerHTML=[0,1,2,3,4,5].map(i=>{const id=h.items[i];if(!id)return '<div class="slot empty"></div>';const it=ITM[id];return `<div class="slot">${gem(it.c)}<small>${it.name}</small>${base?`<button data-sell="${i}">Sell ${Math.floor(it.cost/2)}</button>`:''}</div>`;}).join('')+`<div class="slot">${gem('#ff5a7a')}<small>Potions ×${h.potions}</small></div>`;
  $('items').innerHTML=ITEMS.map(it=>`<button class="item" data-buy="${it.id}" ${canBuy(h,it.id)?'':'disabled'}>${gem(it.c)}<span><b>${it.name}</b><small>${it.desc}</small></span><em>${it.cost}</em></button>`).join('');}
 const SW=1024,SH=920,scv=document.createElement('canvas');scv.width=SW;scv.height=SH;const sx=scv.getContext('2d'),stex=new T.CanvasTexture(scv);
-const shop3=new T.Mesh(new T.PlaneGeometry(.95,.95*SH/SW),new T.MeshBasicMaterial({map:stex,transparent:true}));shop3.visible=false;shop3.renderOrder=3;scene.add(shop3);
+const shop3=new T.Mesh(new T.PlaneGeometry(.95,.95*SH/SW),new T.MeshBasicMaterial({map:stex,transparent:true,depthTest:false}));shop3.visible=false;shop3.renderOrder=3;scene.add(shop3);
 let shopRects=[],shopHover=null,shop3Acc=0;
+let panelSeq=1;/* goes up each time a VR panel opens, so a trigger already held down can't click it */
 const ray=new T.Raycaster(),tm=new T.Matrix4();
-const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i),ln=new T.Line(new T.BufferGeometry().setFromPoints([new V(0,0,0),new V(0,0,-1)]),new T.LineBasicMaterial({color:0xffd23a}));ln.visible=false;c.add(ln);c.userData.ln=ln;scene.add(c);c.addEventListener('select',()=>vrClick(c));return c;});
-function rayHit(c){tm.identity().extractRotation(c.matrixWorld);ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(tm);return ray.intersectObject(shop3)[0];}
+const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i),ln=new T.Line(new T.BufferGeometry().setFromPoints([new V(0,0,0),new V(0,0,-1)]),new T.LineBasicMaterial({color:0xffd23a,transparent:true,depthTest:false}));ln.renderOrder=4;ln.visible=false;c.add(ln);c.userData.ln=ln;scene.add(c);c.addEventListener('selectstart',()=>{c.userData.press=panelSeq;});c.addEventListener('select',()=>vrClick(c));return c;});
+function rayHit(c,panel=shop3){tm.identity().extractRotation(c.matrixWorld);ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(tm);return ray.intersectObject(panel)[0];}
 function rectAt(h){if(!h||!h.uv)return null;const x=h.uv.x*SW,y=(1-h.uv.y)*SH;return shopRects.find(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)||null;}
 function gem3(g,x,y,c,r=26){g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r*.8,y-r*.25);g.lineTo(x,y+r);g.lineTo(x-r*.8,y-r*.25);g.closePath();g.fillStyle=c;g.fill();g.fillStyle='rgba(255,255,255,.35)';g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r*.8,y-r*.25);g.lineTo(x-r*.8,y-r*.25);g.closePath();g.fill();}
 function wrap(g,t,x,y,w,lh){let line='';for(const word of t.split(' ')){const tst=line?line+' '+word:word;if(g.measureText(tst).width>w&&line){g.fillText(line,x,y);y+=lh;line=word;}else line=tst;}g.fillText(line,x,y);}
@@ -691,6 +692,7 @@ function drawShop3(){shop3Key=shop3State();const h=player,g=sx,base=atBase(h),F=
  g.clearRect(0,0,SW,SH);g.fillStyle='rgba(27,22,54,.96)';g.fillRect(0,0,SW,SH);g.strokeStyle='#ffd23a';g.lineWidth=8;g.strokeRect(4,4,SW-8,SH-8);g.textAlign='left';
  g.fillStyle='#ffe9a8';g.font=F(56,1);g.fillText('Shop',36,76);g.fillStyle='#ffd23a';g.font=F(42,1);g.fillText(Math.floor(h.gold)+' gold',210,76);
  const cx=SW-210,hc=shopHover==='close';g.fillStyle=hc?'rgba(255,210,58,.3)':'rgba(255,255,255,.1)';g.fillRect(cx,24,176,68);g.fillStyle='#fff';g.font=F(34,1);g.textAlign='center';g.fillText('Close',cx+88,70);g.textAlign='left';shopRects.push({x:cx,y:24,w:176,h:68,act:'close'});
+ g.fillStyle=shopHover==='menu'?'rgba(255,210,58,.3)':'rgba(255,255,255,.1)';g.fillRect(cx-192,24,176,68);g.fillStyle='#fff';g.textAlign='center';g.fillText('Menu',cx-104,70);g.textAlign='left';shopRects.push({x:cx-192,y:24,w:176,h:68,act:'menu'});
  g.fillStyle='#a9a1c9';g.font=F(28);g.fillText(base?'Point and pull the trigger to buy. The game keeps going!':'Go back to base to buy (press X to recall).',36,130);
  for(let i=0;i<7;i++){const x=36+i*137,y=156,w=126,hh=124;g.fillStyle='rgba(255,255,255,.06)';g.fillRect(x,y,w,hh);g.textAlign='center';
   if(i<6){const id=h.items[i];if(id){const it=ITM[id],hv=shopHover==='sell:'+i;if(hv){g.strokeStyle='#ffd23a';g.lineWidth=4;g.strokeRect(x+2,y+2,w-4,hh-4);}gem3(g,x+w/2,y+38,it.c,24);g.fillStyle='#f3eefe';g.font=F(19);g.fillText(it.name,x+w/2,y+84);if(base){g.fillStyle='#ffd23a';g.font=F(19,1);g.fillText('Sell '+Math.floor(it.cost/2),x+w/2,y+110);shopRects.push({x,y,w,h:hh,act:'sell:'+i});}}}
@@ -700,18 +702,64 @@ function drawShop3(){shop3Key=shop3State();const h=player,g=sx,base=atBase(h),F=
   g.globalAlpha=ok?1:.4;gem3(g,x+40,y+48,it.c);g.fillStyle='#f3eefe';g.font=F(27,1);g.fillText(it.name,x+78,y+56,w-94);
   g.fillStyle='#cfc8ee';g.font=F(23);wrap(g,it.short||it.desc,x+20,y+102,w-40,29);g.fillStyle='#ffd23a';g.font=F(30,1);g.textAlign='right';g.fillText(it.cost+' gold',x+w-18,y+hh-18);g.textAlign='left';g.globalAlpha=1;shopRects.push({x,y,w,h:hh,act:'buy:'+it.id});});
  stex.needsUpdate=true;}
-function openShop3(){if(!player)return;const cp=new V(),cd=new V();camera.getWorldPosition(cp);camera.getWorldDirection(cd);cd.y=0;if(cd.lengthSq()<1e-4)cd.set(0,0,-1);cd.normalize();
- shop3.position.copy(cp).addScaledVector(cd,.8);shop3.position.y=cp.y-.1;shop3.lookAt(cp.x,shop3.position.y,cp.z);shop3.visible=true;shopOpen=true;shopHover=null;drawShop3();}
+function placePanel(p){const cp=new V(),cd=new V();camera.getWorldPosition(cp);camera.getWorldDirection(cd);cd.y=0;if(cd.lengthSq()<1e-4)cd.set(0,0,-1);cd.normalize();
+ p.position.copy(cp).addScaledVector(cd,.8);p.position.y=Math.max(cp.y-.1,1.3);/* stay above the table when seated */p.lookAt(cp.x,p.position.y,cp.z);p.visible=true;panelSeq++;}
+function openShop3(){if(!player||menu3.visible)return;placePanel(shop3);shopOpen=true;shopHover=null;drawShop3();}
 function closeShop3(){shop3.visible=false;if(renderer.xr.isPresenting)shopOpen=false;for(const c of ctrls)c.userData.ln.visible=false;}
-function vrClick(c){if(!shop3.visible||!player)return;const r=rectAt(rayHit(c));if(!r)return;if(r.act==='close'){closeShop3();return;}
+function vrClick(c){if(c.userData.press!==panelSeq)return;if(menu3.visible){menuClick(c);return;}if(!shop3.visible||!player)return;const r=rectAt(rayHit(c));if(!r)return;if(r.act==='close'){closeShop3();return;}if(r.act==='menu'){openVRMenu('main');return;}
  if(r.act.startsWith('buy:')){if(buy(player,r.act.slice(4))){sfx('buy');puff(new V(player.pos.x,2,player.pos.z),0xffd23a,.5,.5);}}else if(r.act.startsWith('sell:'))sell(player,+r.act.slice(5));drawShop3();hudTick();}
 function tickShop3(dt){if(!shop3.visible)return;let hov=null;for(const c of ctrls){const h=rayHit(c),ln=c.userData.ln;ln.visible=true;ln.scale.z=h?h.distance:2;const r=rectAt(h);if(r)hov=r.act;}
  shop3Acc+=dt;if(hov!==shopHover||shop3Acc>.1){shopHover=hov;shop3Acc=0;if(shop3State()!==shop3Key)drawShop3();}}
+/* ---------- VR menu: pause, change hero, settings, leave ---------- */
+const MW=1024,MH=960,mcv=document.createElement('canvas');mcv.width=MW;mcv.height=MH;const mg=mcv.getContext('2d'),mtex=new T.CanvasTexture(mcv);
+const menu3=new T.Mesh(new T.PlaneGeometry(.95,.95*MH/MW),new T.MeshBasicMaterial({map:mtex,transparent:true,depthTest:false}));menu3.visible=false;menu3.renderOrder=3;scene.add(menu3);
+let menuPage='main',menuRects=[],menuHover=null,menuPrev=false,vm=null;/* vm: the hero, mode and options picked in the menu but not started yet */
+const portImg={};function portraitImg(k){const u=PORT[k];if(!u)return null;let p=portImg[k];if(!p||p.src!==u){p=portImg[k]=new Image();p.onload=()=>{if(menu3.visible&&menuPage==='hero')drawMenu3();};p.src=u;}return p.complete&&p.naturalWidth?p:null;}
+function openVRMenu(page){if(state!=='play'||!player)return;if(shop3.visible)closeShop3();atkHold=false;if(!over)paused=true;menuPage=page;menuHover=null;placePanel(menu3);drawMenu3();}
+function closeVRMenu(){if(!menu3.visible)return;menu3.visible=false;paused=false;for(const c of ctrls)c.userData.ln.visible=false;}
+function drawMenu3(){const g=mg,F=(n,b)=>(b?'bold ':'')+n+'px "Chakra Petch",sans-serif';menuRects=[];
+ g.clearRect(0,0,MW,MH);g.fillStyle='rgba(27,22,54,.97)';g.fillRect(0,0,MW,MH);g.strokeStyle='#4fd1ff';g.lineWidth=8;g.strokeRect(4,4,MW-8,MH-8);
+ const btn=(x,y,w,h,label,act,o={})=>{const hv=menuHover===act;g.fillStyle=o.main?(hv?'#ffe27a':'#ffd23a'):hv?'rgba(79,209,255,.35)':o.on?'rgba(92,224,138,.22)':'rgba(255,255,255,.09)';g.fillRect(x,y,w,h);if(hv||o.on){g.strokeStyle=o.on?'#5ce08a':'#fff';g.lineWidth=4;g.strokeRect(x+2,y+2,w-4,h-4);}
+  g.fillStyle=o.main?'#1b0f05':'#fff';g.font=F(o.size||36,1);g.textAlign='center';g.fillText(label,x+w/2,y+h/2+(o.size||36)*.35,w-16);g.textAlign='left';menuRects.push({x,y,w,h,act});};
+ const title=(t,sub,c)=>{g.textAlign='left';g.fillStyle=c;g.font=F(58,1);g.fillText(t,40,86);g.fillStyle='#a9a1c9';g.font=F(28);g.fillText(sub,40,132,MW-80);};
+ if(menuPage==='hero'){title('Choose a hero','Pick a hero and match options, then start.','#9fe0ff');
+  Object.entries(EL).forEach(([k,e],i)=>{const x=40+(i%6)*159,y=156+(i/6|0)*216,w=149,h=206,on=vm.hero===k,hv=menuHover==='hero:'+k;g.fillStyle=hv?'rgba(79,209,255,.3)':on?'rgba(92,224,138,.22)':'rgba(255,255,255,.07)';g.fillRect(x,y,w,h);if(on||hv){g.strokeStyle=on?'#5ce08a':'#fff';g.lineWidth=on?6:4;g.strokeRect(x+3,y+3,w-6,h-6);}
+   const im=portraitImg(k);if(im)g.drawImage(im,x+14,y+8,121,145);else gem3(g,x+w/2,y+80,e.css,40);g.fillStyle=e.css;g.font=F(25,1);g.textAlign='center';g.fillText(e.name,x+w/2,y+184,w-10);g.textAlign='left';menuRects.push({x,y,w,h,act:'hero:'+k});});
+  const e=EL[vm.hero];g.fillStyle='#f3eefe';g.font=F(26);g.fillText(`${e.name}: ${e.tag}. ${e.ab.map(a=>a.n).join(', ')}.`,40,622,MW-80);
+  Object.entries(MAPS).forEach(([k,m],i)=>btn(40+i*477,646,467,84,m.mode+' · '+m.name,'mode:'+k,{on:vm.mode===k,size:32}));
+  btn(40,742,467,84,'Difficulty: '+$('diffSel').options[vm.diff].text,'diff',{size:32});btn(517,742,467,84,'Quick match: '+(vm.quick?'On':'Off'),'quick',{on:vm.quick,size:32});
+  btn(40,840,230,88,'Back','back');btn(284,840,700,88,'Start match','start',{main:true,size:42});}
+ else{const won=nexi[1]&&!nexi[1].alive;
+  if(over)title(won?'Victory':'Defeat',`${player.e.name} · ${player.k} / ${player.d} / ${player.a} · kills ${kills[0]} to ${kills[1]} · ${fmt(time)}`,won?'#5ce08a':'#ff5a5a');
+  else title('Paused',`${player.e.name} · ${M.mode} on ${M.name} · ${fmt(time)}`,'#9fe0ff');
+  if(over)btn(40,170,944,130,'Play again','restart',{main:true,size:50});else btn(40,170,944,130,'Resume','resume',{main:true,size:50});
+  btn(40,324,944,110,'Change hero or mode','pick',{size:42});if(!over)btn(40,458,944,110,'Restart match','restart',{size:42});
+  btn(40,592,467,110,'Sound: '+(sfxOn?'On':'Off'),'sfx',{on:sfxOn});btn(517,592,467,110,'Damage numbers: '+(dmgNums?'On':'Off'),'dmg',{on:dmgNums,size:32});
+  btn(40,726,944,110,'Leave VR','leave',{size:42});g.fillStyle='#a9a1c9';g.font=F(26);g.textAlign='center';g.fillText(over?'Point at a button and pull the trigger.':'Point and pull the trigger. Press the right stick to resume.',MW/2,896);g.textAlign='left';}
+ mtex.needsUpdate=true;}
+const menuRectAt=h=>{if(!h||!h.uv)return null;const x=h.uv.x*MW,y=(1-h.uv.y)*MH;return menuRects.find(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)||null;};
+function menuClick(c){const r=menuRectAt(rayHit(c,menu3));if(!r)return;const [act,arg]=r.act.split(':');sfx('click');
+ if(act==='resume')return closeVRMenu();
+ if(act==='restart')return startGame(pick);
+ if(act==='leave'){const xs=renderer.xr.getSession();if(xs)xs.end();return;}
+ if(act==='start'){mode=vm.mode;$('diffSel').selectedIndex=vm.diff;$('quickSel').checked=vm.quick;startGame(vm.hero);renderModes();updatePick();return;}
+ if(act==='pick'){vm={hero:pick,mode,diff:Math.max(0,$('diffSel').selectedIndex),quick:$('quickSel').checked};menuPage='hero';}
+ else if(act==='back')menuPage='main';
+ else if(act==='hero')vm.hero=arg;else if(act==='mode')vm.mode=arg;
+ else if(act==='diff')vm.diff=(vm.diff+1)%$('diffSel').options.length;else if(act==='quick')vm.quick=!vm.quick;
+ else if(act==='sfx'){sfxOn=!sfxOn;save.sfx=sfxOn;persist();sfx('click');}
+ else if(act==='dmg'){dmgNums=!dmgNums;save.dmg=dmgNums;persist();}
+ drawMenu3();}
+function tickMenu3(xs){let down=false;if(xs)for(const src of xs.inputSources)if(src.handedness==='right'&&src.gamepad&&src.gamepad.buttons[3]&&src.gamepad.buttons[3].pressed)down=true;
+ if(down&&!menuPrev){if(menu3.visible&&!over)closeVRMenu();else if(!menu3.visible&&!over)openVRMenu('main');}menuPrev=down;
+ if(over&&overT>1.5&&!menu3.visible)openVRMenu('main');
+ if(!menu3.visible)return;let hov=null;for(const c of ctrls){const h=rayHit(c,menu3),ln=c.userData.ln;ln.visible=true;ln.scale.z=h?h.distance:2;const r=menuRectAt(h);if(r)hov=r.act;}
+ if(hov!==menuHover){menuHover=hov;drawMenu3();}}
 function renderScore(){$('sbBody').innerHTML=heroes.slice().sort((a,b)=>a.team-b.team).map(h=>`<tr class="t${h.team}${h.isPlayer?' me':''}"><td>${h.isPlayer?'You · ':''}${h.e.name}${h.alive?'':' (dead)'}</td><td class="n">${h.lvl}</td><td>${h.k} / ${h.d} / ${h.a}</td><td class="n">${h.cs}</td><td class="n">${Math.floor(h.earned)}</td><td><div class="gems">${h.items.map(id=>gem(ITM[id].c)).join('')||'—'}</div></td></tr>`).join('');}
 function toggleScore(){if(state!=='play'||!player)return;const sb=$('sb');sb.hidden=!sb.hidden;if(!sb.hidden)renderScore();}
 $('scoreBtn').onclick=toggleScore;$('sbClose').onclick=()=>{$('sb').hidden=true;};
-function openPause(){if(state!=='play'||over||renderer.xr.isPresenting)return;paused=true;atkHold=false;$('setSfx').checked=sfxOn;$('setDmg').checked=dmgNums;$('setVib').checked=vibOn;$('setCam').value=String(camZoom);$('pause').hidden=false;}
-function closePause(){paused=false;$('pause').hidden=true;}
+function openPause(){if(state!=='play'||over)return;if(renderer.xr.isPresenting){openVRMenu('main');return;}paused=true;atkHold=false;$('setSfx').checked=sfxOn;$('setDmg').checked=dmgNums;$('setVib').checked=vibOn;$('setCam').value=String(camZoom);$('pause').hidden=false;}
+function closePause(){closeVRMenu();paused=false;$('pause').hidden=true;}
 $('resume').onclick=()=>{sfx('click');closePause();};$('restart').onclick=()=>{closePause();startGame(pick);};$('quit').onclick=()=>{closePause();toMenu();};
 $('setSfx').onchange=e=>{sfxOn=e.target.checked;save.sfx=sfxOn;persist();initAudio();sfx('click');};
 $('setDmg').onchange=e=>{dmgNums=e.target.checked;save.dmg=dmgNums;persist();};
@@ -742,12 +790,12 @@ function drawHud3(){const key=[player.el,player.lvl,player.alive||Math.ceil(play
  g.fillStyle='#2b2546';g.fillRect(40,74,440,26);g.fillStyle='#5ce08a';g.fillRect(40,74,440*player.hp/player.maxHp,26);
  g.fillStyle='#f3eefe';g.fillText(`Kills ${kills[0]} – ${kills[1]}   ${fmt(time)}   Gold ${Math.floor(player.gold)}`,544,58);g.fillStyle='#a9a1c9';g.font='30px "Chakra Petch",sans-serif';g.fillText($('tw').textContent,544,98);
  const lab=['A','B','Grip'];player.e.ab.forEach((a,i)=>{const c=player.cd[i];g.fillStyle=c>0?'#a9a1c9':player.e.css;g.fillText(`${lab[i]}: ${a.n}${c>0?' '+Math.ceil(c)+'s':''}`,40+i*330,170);});
- g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText(over?($('overT').textContent+'! Pull a trigger to play again'):(msgT>0?msgText:'Left stick moves · trigger attacks · Y opens the shop'),40,262);htex.needsUpdate=true;}
+ g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText(over?($('overT').textContent+'!'):(msgT>0?msgText:'Trigger attacks · Y: shop · press right stick: menu'),40,262);htex.needsUpdate=true;}
 
 /* ---------- game flow ---------- */
 function clearDyn(){freeObj(dyn);while(dyn.children.length)dyn.remove(dyn.children[0]);camps=[];units=[];projs=[];heroes=[];fx.length=0;puffs.length=0;towers=[];nexi=[];}
 function startGame(el){
- closeShop(); clearDyn();buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
+ closeShop();closeVRMenu(); clearDyn();buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
  const fs=$('foeSel').value,teamA=[el,...shuffle(all.filter(k=>k!==el)).slice(0,n-1)];
  const teamB=n===1?[fs==='random'?shuffle(all.filter(k=>k!==el))[0]:fs]:shuffle(all.slice()).slice(0,n);
  const lanesA=n===1?[0]:[1,0,2],lanesB=n===1?[0]:[0,1,2];
@@ -764,7 +812,7 @@ function startGame(el){
  if(n===1)flash(`${EL[el].name} vs ${EL[teamB[0]].name}. Fight!`);
  else flash(`${M.name}: you're mid. Allies take top and bottom.`);
  camera.position.set(player.pos.x,30,player.pos.z-20);if(renderer.xr.isPresenting||preview)applyMode(true);hudTick();}
-function endGame(win){over=true;overT=0;trigFree=false;atkHold=false;boom(nexi[win?1:0].pos,9,TEAMC[win?1:0]);
+function endGame(win){over=true;overT=0;atkHold=false;boom(nexi[win?1:0].pos,9,TEAMC[win?1:0]);
  $('overT').textContent=win?'Victory':'Defeat';$('overP').textContent=(win?`Your team shattered the enemy core in ${fmt(time)}.`:`The enemy team broke your core.`)+` ${M.mode} on ${M.name}. Kills ${kills[0]} to ${kills[1]}. You finished at level ${player.lvl} with ${player.k} kills, ${player.d} deaths and ${player.a} assists, earned ${Math.floor(player.earned)} gold, defeated ${player.cs} minions and monsters and owned ${player.items.length} items.`;closeShop();closePause();$('sb').hidden=true;$('deadBox').hidden=true;sfx(win?'lvl':'death');
  {const st=save.stats||(save.stats={g:0,w:0,l:0,k:0,d:0,a:0,hero:{}});st.g++;win?st.w++:st.l++;st.k+=player.k;st.d+=player.d;st.a+=player.a;const hr=st.hero[player.el]||(st.hero[player.el]={g:0,w:0});hr.g++;if(win)hr.w++;persist();$('overP').textContent+=` ${player.e.name} record: ${hr.w} wins, ${hr.g-hr.w} losses. Career: ${st.w} wins, ${st.l} losses.`;renderRecord();}
  setTimeout(()=>{if(over&&!renderer.xr.isPresenting){$('over').hidden=false;$('hud').hidden=true;}},1200);hudTick();}
@@ -851,9 +899,8 @@ function syncBatches(){for(const b of batches)b.count=0;
 renderer.setAnimationLoop(()=>{
  const dt=Math.min(.05,clock.getDelta());
  if(state==='play'){
-  if(paused){}else if(!over)step(dt);else{overT+=dt;hudAcc+=dt;if(hud3.visible&&hudAcc>.25){hudAcc=0;drawHud3();}
-   const xs=renderer.xr.getSession();if(xs&&overT>1.5){const down=[...xs.inputSources].some(s=>s.gamepad&&s.gamepad.buttons[0]&&s.gamepad.buttons[0].pressed);if(!down)trigFree=true;else if(trigFree)startGame(pick);}}
-  if(!paused)tickFx(dt);if(shake>0)shake=Math.max(0,shake-dt);if(renderer.xr.isPresenting)tickShop3(dt);}
+  if(paused){}else if(!over)step(dt);else{overT+=dt;hudAcc+=dt;if(hud3.visible&&hudAcc>.25){hudAcc=0;drawHud3();}}
+  if(!paused)tickFx(dt);if(shake>0)shake=Math.max(0,shake-dt);if(renderer.xr.isPresenting){tickShop3(dt);tickMenu3(renderer.xr.getSession());}}
  updateCam(dt);syncBatches();renderer.render(scene,camera);});
 
 /* ---------- select screen ---------- */
@@ -893,7 +940,7 @@ let xrOK=false;
 const FOVEATION=.5;
 function setFoveation(s){s.requestAnimationFrame(()=>{const l=s.renderState.baseLayer;if(l&&'fixedFoveation' in l)l.fixedFoveation=FOVEATION;});}
 async function enterVR(){let s=null;try{s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);setFoveation(s);applyMode(true);
- s.addEventListener('end',()=>{closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}});}catch(err){if(s)try{await s.end();}catch(e){}/* don't leave a half-started session open */
+ s.addEventListener('end',()=>{const wasMenu=menu3.visible;closeVRMenu();closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}else if(wasMenu)openPause();});}catch(err){if(s)try{await s.end();}catch(e){}/* don't leave a half-started session open */
  flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');}}
 $('playVR').onclick=()=>{if(!xrOK)return;enterVR();startGame(pick);};
 (async()=>{try{if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))xrOK=true;}catch(e){}
