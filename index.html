@@ -78,6 +78,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
   <p><b>Jungle (3v3):</b> neutral monsters live between the lanes. Small camps give gold and XP. The two big purple camps also give a Power Buff (+20% damage for 60 seconds). Monsters fight back but return home if you run.</p>
   <p><b>Bosses (3v3):</b> the Titan (red, in the top river) gives your whole team +15% damage for 90 seconds. The Warden (blue, in the bottom river) makes your minions stronger for 2 minutes. They hit hard, and your allies come to help once a boss is fighting someone on your team.</p>
   <p><b>Minions:</b> every third wave brings a cannon minion that shoots from range, and all minions get tougher as the match goes on.</p>
+  <p><b>Late game (1v1):</b> after 4 minutes, towers and cores take more and more damage and new minions hit harder, so push to finish the match.</p>
   <p><b>Quick match:</b> towers and cores have less health and you start with extra gold, for shorter games.</p>
   <p><b>Gold and shop:</b> earn gold over time, plus 22 for each minion you finish off, 150 for a hero kill and 100 when your team breaks a tower. Open the Shop at your base to buy potions and items that boost attack, spells, speed, health and more. Recall (B) teleports you home after 3 seconds standing still. The game keeps going while the shop is open, so watch your back!</p>
   <p><b>Phone:</b> left stick moves. Hold Attack, tap Q, E and R for spells. Spells aim at the nearest enemy hero automatically.</p>
@@ -275,7 +276,7 @@ const EL={
 const CD=[4,9,28];
 /* Maps: add a new mode by adding an entry here (lanes run from team 0's base to team 1's). */
 const MAPS={
- duel:{name:'Duel Lane',mode:'1v1',blurb:'One lane, one tower each',n:1,size:[60,100],bounds:[15,41],laneW:14,yaw:0,vr:.03,orbit:48,respawn:7,
+ duel:{name:'Duel Lane',mode:'1v1',blurb:'One lane, one tower each',n:1,size:[60,100],bounds:[15,41],laneW:14,yaw:0,vr:.03,orbit:48,respawn:7,late:{from:240,towers:2,minions:.3},/* after `from` seconds, extra damage per minute: to towers and cores, and from new minions */
   nexus:[[0,-37],[0,37]],lanes:[[[0,-30],[0,30]]],towers:[[0,0,0,-20],[1,0,0,20]],river:[[-30,0],[30,0]],trees:70},
  triad:{name:'Triad Valley',mode:'3v3',blurb:'Three lanes, you and two allies',n:3,size:[92,92],bounds:[43,43],laneW:8,yaw:Math.PI/4,vr:.021,orbit:72,respawn:9,
   nexus:[[-34,-34],[34,34]],
@@ -445,7 +446,7 @@ const lvlCache={};function lvlTex(l){if(lvlCache[l])return lvlCache[l];const c=d
 function setLvlBadge(h){h.badge.material.map=lvlTex(h.lvl);h.badge.material.needsUpdate=true;}
 const minC=[0x3aa7d6,0xd64a4a],sieC=[0x2a6f9a,0x9a2a2a];
 function makeMinion(team,lane,off,siege){const g=new T.Object3D(),b={position:{y:siege?.6:.55}};
- const pw=(1+time/400)*(wardenT[team]>0?1.5:1),u=unit('minion',team,g,(siege?400:150)*(1+time/300)*(wardenT[team]>0?1.5:1),siege?.8:.55,siege?1.6:1.1,siege?2:1.7);Object.assign(u,{siege:!!siege,range:siege?6:1.6,pw,by:siege?.6:.55});
+ const pw=(1+time/400)*(1+lateMin()*(M.late?M.late.minions:0))*(wardenT[team]>0?1.5:1),u=unit('minion',team,g,(siege?400:150)*(1+time/300)*(wardenT[team]>0?1.5:1),siege?.8:.55,siege?1.6:1.1,siege?2:1.7);Object.assign(u,{siege:!!siege,range:siege?6:1.6,pw,by:siege?.6:.55});
  const pts=M.lanes[lane].map(p=>new V(p[0],0,p[1]));if(team)pts.reverse();const d=dirTo(pts[0],pts[1]);/* the cannon minion walks behind the others */
  u.pos.copy(pts[0]).addScaledVector(new V(-d.z,0,d.x),off).addScaledVector(d,siege?-2.2:-Math.abs(off)*.6);u.path=pts;u.wi=1;u.lane=lane;u.body=b;return u;}
 const MT=[{hp:420,r:.9,s:1,col:0x6b8a3a,dmg:24,gold:55,xp:70,resp:50,leash:14},{hp:900,r:1.4,s:1.5,col:0x8a4bd6,dmg:44,gold:90,xp:130,resp:50,leash:14},
@@ -479,12 +480,15 @@ function foeHero(h,range){let best=null,bd=range;for(const o of heroes){if(!o.al
 const dmgText=(u,n)=>floatText(String(Math.round(n)),u.pos,u===player?'#ff6a6a':'#ffffff',.7);
 /* burns and zones deal a little every frame: add it up and show one number every half second */
 function showDot(u){if(u.dot>=1)dmgText(u,u.dot);u.dot=u.dotT=0;}
+/* Late in a 1v1, towers and cores take more damage and new minions hit harder, so matches end. See `late` in MAPS.duel. */
+const lateMin=()=>M.late?Math.max(0,time-M.late.from)/60:0;
 function hurt(u,amt,src,isBasic){
  if(!u.alive||over)return;
  if(u.kind==='nexus'&&!coreOpen(u.team)){if(src===player)flash('Break one of their towers first!');return;}
  const hs=src&&src.kind==='hero';
  if(hs){if(u.kind==='hero'){src.aggro=2.5;u.recent.set(src,time);}if(src.team===1)amt*=diff;if(!isBasic)amt*=src.st.ab;amt*=1+.06*(src.lvl-1);if(src.pbT>0)amt*=1.2;if(src.tbT>0)amt*=1.15;}
  if(u.kind==='monster'&&hs)u.tgt=src;
+ if(u.kind==='tower'||u.kind==='nexus')amt*=1+lateMin()*(M.late?M.late.towers:0);
  if(u.drT>0)amt*=1-u.dr;
  if(u.kind==='hero'){amt*=1-u.st.dr;if(amt>0)stopRecall(u);}
  if(hs&&src.alive&&src.st.ls)src.hp=Math.min(src.maxHp,src.hp+Math.min(amt,u.hp)*src.st.ls);/* only for damage really dealt */
@@ -823,6 +827,7 @@ $('again').onclick=()=>startGame(pick);$('menu').onclick=toMenu;$('menuBtn').onc
 function step(dt){
  time+=dt;waveT-=dt;if(waveT<=0){waveT=24;waveN++;for(let t=0;t<2;t++)M.lanes.forEach((l,li)=>{for(let j=0;j<3;j++)makeMinion(t,li,(j-1)*1.6);if(waveN%3===0)makeMinion(t,li,0,true);});}
  for(let t=0;t<2;t++)if(wardenT[t]>0)wardenT[t]-=dt;
+ if(M.late&&time>=M.late.from&&time-dt<M.late.from){flash('Late game! Towers are crumbling and minions hit harder.');sfx('tower');}
  if(tips.length&&time>=tips[0][0])flash(tips.shift()[1]);
  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x,iy=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-stick.y,atk=atkHold||keys.Space||keys.KeyJ;
  const xs=renderer.xr.getSession();
