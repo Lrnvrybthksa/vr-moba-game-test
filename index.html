@@ -113,6 +113,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
 .sb .shead b{color:var(--ink)}.sb table{width:100%;border-collapse:collapse;font-size:14px}.sb th{color:var(--mut);font-weight:500;text-align:left;padding:4px 6px;font-size:12px}
 .sb td{padding:6px;border-top:1px solid rgba(255,255,255,.07);white-space:nowrap}.sb td.n{text-align:right}.sb tr.t0 td:first-child{box-shadow:inset 3px 0 #4fd1ff}.sb tr.t1 td:first-child{box-shadow:inset 3px 0 #ff5a5a}.sb tr.me td{background:rgba(92,224,138,.1)}
 .sb .gems{display:flex;gap:2px}.sb .gems svg{width:16px;height:16px}
+@media (max-width:420px){.sb table{font-size:13px}.sb th{padding:4px 3px;font-size:11px}.sb td{padding:5px 3px}.sb .gems{flex-wrap:wrap;width:46px}.sb .gems svg{width:14px;height:14px}}
 .skins{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
 .skin{min-height:40px;padding:4px 12px 4px 6px;border-radius:999px;border:2px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);display:flex;gap:8px;align-items:center;font-size:14px}
 .skin[aria-pressed=true]{border-color:#ffd23a;background:rgba(255,210,58,.12)}.skin i{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--a) 50%,var(--b) 50%)}
@@ -486,7 +487,7 @@ function hurt(u,amt,src,isBasic){
  if(u.kind==='monster'&&hs)u.tgt=src;
  if(u.drT>0)amt*=1-u.dr;
  if(u.kind==='hero'){amt*=1-u.st.dr;if(amt>0)stopRecall(u);}
- if(hs&&src.st.ls)src.hp=Math.min(src.maxHp,src.hp+amt*src.st.ls);
+ if(hs&&src.alive&&src.st.ls)src.hp=Math.min(src.maxHp,src.hp+Math.min(amt,u.hp)*src.st.ls);/* only for damage really dealt */
  if(dmgNums&&(src===player||u===player)){if(amt>=6)dmgText(u,amt);else u.dot+=amt;}
  if(src===player&&isBasic)sfx('hit');
  if(u===player&&amt>15&&vibOn&&navigator.vibrate){const n=performance.now();if(n-lastVib>350){lastVib=n;try{navigator.vibrate(25);}catch(e){}}}
@@ -786,11 +787,11 @@ let hudKey='';
 /* Redraws the VR panel only when what it shows has changed: every redraw uploads the whole picture to the GPU. Gold and small HP changes ride along with the clock, once a second. */
 function drawHud3(){const key=[player.el,player.lvl,player.alive||Math.ceil(player.dead),Math.ceil(player.hp/player.maxHp*20),kills,fmt(time),$('tw').textContent,player.cd.map(c=>c>0?Math.ceil(c):0),over?$('overT').textContent:msgT>0?msgText:''].join('|');
  if(key===hudKey)return;hudKey=key;const g=hx;g.clearRect(0,0,1024,320);g.fillStyle='rgba(18,15,36,.85)';g.fillRect(0,0,1024,320);
- g.fillStyle='#f3eefe';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText('You · '+player.e.name+' · Lv '+player.lvl+(player.alive?'':'   respawn '+Math.ceil(player.dead)+'s'),40,58);
+ g.fillStyle='#f3eefe';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText('You · '+player.e.name+' · Lv '+player.lvl+(player.alive?'':'   respawn '+Math.ceil(player.dead)+'s'),40,58,490);
  g.fillStyle='#2b2546';g.fillRect(40,74,440,26);g.fillStyle='#5ce08a';g.fillRect(40,74,440*player.hp/player.maxHp,26);
- g.fillStyle='#f3eefe';g.fillText(`Kills ${kills[0]} – ${kills[1]}   ${fmt(time)}   Gold ${Math.floor(player.gold)}`,544,58);g.fillStyle='#a9a1c9';g.font='30px "Chakra Petch",sans-serif';g.fillText($('tw').textContent,544,98);
- const lab=['A','B','Grip'];player.e.ab.forEach((a,i)=>{const c=player.cd[i];g.fillStyle=c>0?'#a9a1c9':player.e.css;g.fillText(`${lab[i]}: ${a.n}${c>0?' '+Math.ceil(c)+'s':''}`,40+i*330,170);});
- g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';g.fillText(over?($('overT').textContent+'!'):(msgT>0?msgText:'Trigger attacks · Y: shop · press right stick: menu'),40,262);htex.needsUpdate=true;}
+ g.fillStyle='#f3eefe';g.fillText(`Kills ${kills[0]} – ${kills[1]}   ${fmt(time)}   Gold ${Math.floor(player.gold)}`,544,58,440);g.fillStyle='#a9a1c9';g.font='30px "Chakra Petch",sans-serif';{const t=$('tw').textContent;if(g.measureText(t).width>440)g.font='25px "Chakra Petch",sans-serif';wrap(g,t,544,96,440,29);g.font='30px "Chakra Petch",sans-serif';}
+ const lab=['A','B','Grip'];player.e.ab.forEach((a,i)=>{const c=player.cd[i];g.fillStyle=c>0?'#a9a1c9':player.e.css;g.fillText(`${lab[i]}: ${a.n}${c>0?' '+Math.ceil(c)+'s':''}`,40+i*330,178,i<2?315:290);});
+ g.fillStyle='#ffd27a';g.font='bold 34px "Chakra Petch",sans-serif';wrap(g,over?($('overT').textContent+'!'):(msgT>0?msgText:'Trigger attacks · Y: shop · press right stick: menu'),40,240,944,44);htex.needsUpdate=true;}
 
 /* ---------- game flow ---------- */
 function clearDyn(){freeObj(dyn);while(dyn.children.length)dyn.remove(dyn.children[0]);camps=[];units=[];projs=[];heroes=[];fx.length=0;puffs.length=0;towers=[];nexi=[];}
@@ -803,7 +804,7 @@ function startGame(el){
  teamA.forEach((e,i)=>{const h=makeHero(e,0,i,lanesA[i],i===0);if(i===0)player=h;});teamB.forEach((e,i)=>makeHero(e,1,i,lanesB[i],false));
  kills=[0,0];time=0;waveT=3;over=false;state='play';msgT=0;firstBlood=false;ann=null;paused=false;$('pause').hidden=true;$('sb').hidden=true;
  camps=(M.camps||[]).map(c=>({c,u:makeMonster(c),t:0}));
- tips=[];if((save.tips||0)<3){save.tips=(save.tips||0)+1;tips=[[5,'Tip: hold Attack (or Space) near enemies to auto-attack.'],[14,'Tip: finish off minions for gold, then spend it in the Shop at your base.'],[24,'Tip: towers hit hard. Let your minions walk in first.'],[34,'Tip: break any enemy tower to open their core, then destroy it to win.'],[44,'Tip: Recall (B) teleports you home to heal and shop.']];if(M.camps)tips.push([54,'Tip: jungle camps and two bosses live between the lanes.']);}
+ tips=[];if((save.tips||0)<3){save.tips=(save.tips||0)+1;const vr=renderer.xr.isPresenting;tips=[[5,vr?'Tip: hold the trigger near enemies to auto-attack.':'Tip: hold Attack (or Space) near enemies to auto-attack.'],[14,vr?'Tip: finish off minions for gold, then press Y at your base to spend it.':'Tip: finish off minions for gold, then spend it in the Shop at your base.'],[24,'Tip: towers hit hard. Let your minions walk in first.'],[34,'Tip: break any enemy tower to open their core, then destroy it to win.'],[44,vr?'Tip: press X to recall. It teleports you home to heal and shop.':'Tip: Recall (B) teleports you home to heal and shop.']];if(M.camps)tips.push([54,'Tip: jungle camps and two bosses live between the lanes.']);}
  initAudio();save.quick=quick;save.pick=el;save.mode=mode;save.diff=$('diffSel').value;save.foe=$('foeSel').value;persist();
  $('sel').hidden=true;$('over').hidden=true;$('hud').hidden=false;
  document.documentElement.style.setProperty('--ec',EL[el].css);
@@ -940,9 +941,14 @@ let xrOK=false;
 const FOVEATION=.5;
 function setFoveation(s){s.requestAnimationFrame(()=>{const l=s.renderState.baseLayer;if(l&&'fixedFoveation' in l)l.fixedFoveation=FOVEATION;});}
 async function enterVR(){let s=null;try{s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);setFoveation(s);applyMode(true);
- s.addEventListener('end',()=>{const wasMenu=menu3.visible;closeVRMenu();closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}else if(wasMenu)openPause();});}catch(err){if(s)try{await s.end();}catch(e){}/* don't leave a half-started session open */
- flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');}}
-$('playVR').onclick=()=>{if(!xrOK)return;enterVR();startGame(pick);};
+ /* pause while the headset's own menu or a pop-up covers the game, then put our menu back in front of the player */
+ s.addEventListener('visibilitychange',()=>{if(s.visibilityState==='visible'){if(menu3.visible)placePanel(menu3);}else if(!over&&!menu3.visible)openVRMenu('main');});
+ s.addEventListener('end',()=>{const wasMenu=menu3.visible;closeVRMenu();closeShop3();shopOpen=false;applyMode(false);if(over){$('over').hidden=false;$('hud').hidden=true;}else if(wasMenu)openPause();});return true;}catch(err){if(s)try{await s.end();}catch(e){}/* don't leave a half-started session open */
+ return false;}}
+let enteringVR=false;
+$('playVR').onclick=async()=>{if(!xrOK||enteringVR)return;enteringVR=true;initAudio();const ok=await enterVR();enteringVR=false;
+ if(state==='select')startGame(pick);/* the match waits until the headset is ready */
+ if(!ok)flash('VR could not start here. Try the page on GitHub Pages in the Quest Browser.');};
 (async()=>{try{if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))xrOK=true;}catch(e){}
  $('playVR').disabled=!xrOK;$('vrNote').textContent=xrOK?'Headset found. In VR the map sits on a table in front of you: left stick moves, trigger attacks, A / B / grip cast spells.':'No VR headset detected here. Open this page in the Meta Quest Browser to play in VR. If the button stays grey there, the page needs its own web address (like GitHub Pages).';})();
 }
