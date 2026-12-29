@@ -2,7 +2,7 @@
 
 A small MOBA-style lane battle you can play on a phone, a computer or a Meta Quest headset (WebXR).
 
-- Modes: 1v1 Duel Lane and 3v3 Triad Valley
+- Modes: 3v3 Fast Fight (the main mode: start at level 6 with 2000 gold and team-fight early), 3v3 Triad Valley and 1v1 Duel Lane
 - 12 heroes: Fire, Water, Wind, Earth, Lightning, Ice, Shadow, Light, Nature, Iron, Sound, Cosmic
 - AI allies and opponents, minions, towers and crystal cores
 - Gold from minions, kills and towers, and a shop with potions and 8 items

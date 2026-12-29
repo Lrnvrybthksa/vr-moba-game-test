@@ -11,23 +11,20 @@
 | From 15 min | Some matches are already won |
 | 20-30 min | The longest a match should ever last |
 
-## Idea for later: a separate fast mode
+## Fast mode (built: "3v3 Fast · Fast Fight")
 
-Status: not built yet.
+This is the main way to play. The normal modes stay for players who want them.
 
-- A separate game mode, next to the normal ones.
-- Everyone starts with plenty of gold, enough for almost all of an end-game build.
-- Team fights can happen right away instead of after a long farming phase.
-- It still has to be balanced: both teams get the same head start.
+- Everyone starts at level 6 with 2,000 gold, enough for almost a full build. Both teams get the same head start.
+- After 45 seconds, AI heroes group up and fight as a team. Your allies fight beside you.
+- Towers and cores have 4x health, so stronger heroes don't end the match in a few minutes.
+- From 10 minutes, towers weaken and minions hit harder, so matches finish.
 
-### Open questions
+In 57 AI-only test matches, a typical match took about 10 minutes, the longest took 13.7, and the first team fight came at about 1 minute.
 
-- Should heroes also start at a higher level, so ultimates and health match the items?
-- Should it be 3v3 only, or 1v1 too?
-- How do AI heroes spend the starting gold, and do they group up for team fights?
-- With items bought at the start, what is gold for later in the match?
+To tune it, change `start`, `groupFrom`, `tough` and `late` in `MAPS.fast` in `index.html`.
 
-### Useful numbers from the current game
+## Useful numbers from the normal modes
 
 - Starting gold is 300 (600 in Quick match).
 - The six-item build the AI buys costs 2,250 gold in total.

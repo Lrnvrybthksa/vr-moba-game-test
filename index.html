@@ -72,7 +72,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#221c40;border:1p
  <p id="vrNote" class="note">Checking for a VR headset…</p>
  <details class="help"><summary>How to play</summary>
   <p><b>Goal:</b> minions spawn every 24 seconds and march down each lane. Help them break an enemy tower. Once any one of their towers falls, the enemy core loses its shield. Destroy the core to win. Standing on your own base heals you.</p>
-  <p><b>Modes:</b> 1v1 Duel Lane is one lane, one tower each. 3v3 Triad Valley has top, mid and bottom lanes. You take mid with two AI allies on the side lanes against three AI enemies.</p>
+  <p><b>Modes:</b> 3v3 Fast is the main mode: everyone starts at level 6 with 2000 gold, so buy your items and get straight to the team fights. Your AI allies fight beside you. 1v1 Duel Lane is one lane, one tower each. 3v3 Triad Valley has top, mid and bottom lanes. You take mid with two AI allies on the side lanes against three AI enemies.</p>
   <p><b>Heroes:</b> 12 to choose from. Every hero deals normal damage to every other hero, with no counters.</p>
   <p><b>Levels:</b> earn XP from nearby minion kills, hero kills, assists, towers and jungle monsters. Each level (up to 12) gives more health and damage, and respawn timers get longer as you level up.</p>
   <p><b>Jungle (3v3):</b> neutral monsters live between the lanes. Small camps give gold and XP. The two big purple camps also give a Power Buff (+20% damage for 60 seconds). Monsters fight back but return home if you run.</p>
@@ -283,6 +283,11 @@ const MAPS={
   lanes:[[[-36,-25],[-36,28],[-28,36],[25,36]],[[-27,-27],[27,27]],[[-25,-36],[28,-36],[36,-28],[36,25]]],
   towers:[[0,0,-36,-4],[0,1,-11,-11],[0,2,-4,-36],[1,0,4,36],[1,1,11,11],[1,2,36,4]],river:[[-46,46],[46,-46]],trees:150,camps:[[-26,14,0],[-14,26,1],[14,-26,1],[26,-14,0],[-13,13,2],[13,-13,3]]}
 };
+/* Fast mode: same map as 3v3, but heroes start nearly fully built and the AI fights as a team.
+   start = opening gold and level, groupFrom = seconds until AI heroes group up, tough = tower and core health. Listed first because it is the main mode. */
+{const {duel,triad}=MAPS;delete MAPS.duel;delete MAPS.triad;
+ MAPS.fast=Object.assign({},triad,{name:'Fast Fight',mode:'3v3 Fast',blurb:'Start strong, team fights early',start:{gold:2000,lvl:6},groupFrom:45,tough:4,late:{from:600,towers:1,minions:.2}});
+ MAPS.triad=triad;MAPS.duel=duel;}
 const ITEMS=[
  {id:'potion',name:'Health Potion',cost:50,c:'#ff5a7a',desc:'Heals 220 HP over 5 seconds. Use with the Potion button (F). Carry up to 5.',short:'Heals 220 HP over 5 s. Carry up to 5.',potion:true},
  {id:'boots',name:'Swift Boots',cost:250,c:'#9ff5dc',desc:'+12% move speed',st:{spd:.12},unique:true},
@@ -309,7 +314,7 @@ function sfx(type){if(!sfxOn||!AC)return;const now=AC.currentTime;if(sfxLast[typ
  const S={atk:['triangle',620,380,.07,.04],cast:['sawtooth',260,760,.2,.05],hit:['square',160,70,.09,.04],gold:['sine',1250,1700,.12,.05],buy:['sine',880,1500,.22,.07],lvl:['triangle',440,1320,.45,.08],kill:['square',420,880,.45,.06],death:['sawtooth',320,70,.7,.06],tower:['square',220,50,.8,.08],click:['sine',720,720,.05,.04]}[type];if(!S)return;
  try{const o=AC.createOscillator(),g=AC.createGain();o.type=S[0];o.frequency.setValueAtTime(S[1],now);o.frequency.exponentialRampToValueAtTime(S[2],now+S[3]);g.gain.setValueAtTime(S[4],now);g.gain.exponentialRampToValueAtTime(.0001,now+S[3]);o.connect(g);g.connect(AC.destination);o.start(now);o.stop(now+S[3]+.03);}catch(e){}}
 let paused=false,shopOpen=false,shopKey='',yPrev=false;
-let M=MAPS.duel,mode='duel',preview=false,lookYaw=0,lookPitch=-.42,headZ=.2;
+let M=MAPS.fast,mode='fast',preview=false,lookYaw=0,lookPitch=-.42,headZ=.2;
 /* p is the chance per frame at 60 fps, scaled so faster displays don't spawn more particles */
 const chance=(p,dt)=>Math.random()<p*dt*60;
 const rs=a=>(Math.random()*2-1)*a;
@@ -440,8 +445,9 @@ function makeHero(el,team,idx,lane,isPlayer){
  const u=unit('hero',team,g,e.hp,.8,2.2,4.4,isPlayer?barM.me:team?barM.foe:barM.ally);
  const base=new V(M.nexus[team][0],0,M.nexus[team][1]),toC=dirTo(base,new V()),perp=new V(-toC.z,0,toC.x);
  const home=base.clone().addScaledVector(toC,7.6).addScaledVector(perp,(idx-(M.n-1)/2)*2.6);
- Object.assign(u,{lvl:1,xp:0,k:0,d:0,a:0,recent:new Map(),streak:0,multi:0,lastKill:-99,pbT:0,tbT:0,gold:quick?600:300,earned:0,cs:0,items:[],potions:0,potT:0,recallT:0,st:{atk:0,as:1,ab:1,spd:1,cd:1,ls:0,dr:0},cdMax:CD.slice(),el,e,orb,shell,lane,isPlayer:!!isPlayer,ai:!isPlayer,cd:[0,0,0],face:Math.atan2(toC.x,toC.z),dead:0,spd:e.spd,home,moving:false,moveDir:toC.clone(),think:1+Math.random(),retreat:false});
- u.pos.copy(home);u.badge=new T.Sprite(new T.SpriteMaterial({map:lvlTex(1),depthTest:true}));u.badge.scale.set(.8,.8,1);dyn.add(u.badge);heroes.push(u);return u;}
+ Object.assign(u,{lvl:1,xp:0,k:0,d:0,a:0,recent:new Map(),streak:0,multi:0,lastKill:-99,pbT:0,tbT:0,gold:M.start?M.start.gold:quick?600:300,earned:0,cs:0,items:[],potions:0,potT:0,recallT:0,st:{atk:0,as:1,ab:1,spd:1,cd:1,ls:0,dr:0},cdMax:CD.slice(),el,e,orb,shell,lane,isPlayer:!!isPlayer,ai:!isPlayer,cd:[0,0,0],face:Math.atan2(toC.x,toC.z),dead:0,spd:e.spd,home,moving:false,moveDir:toC.clone(),think:1+Math.random(),retreat:false});
+ u.pos.copy(home);u.badge=new T.Sprite(new T.SpriteMaterial({map:lvlTex(1),depthTest:true}));u.badge.scale.set(.8,.8,1);dyn.add(u.badge);heroes.push(u);
+ if(M.start){u.lvl=M.start.lvl;u.maxHp+=60*(u.lvl-1);u.hp=u.maxHp;setLvlBadge(u);}return u;}
 const lvlCache={};function lvlTex(l){if(lvlCache[l])return lvlCache[l];const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#1b1636';g.beginPath();g.arc(32,32,29,0,7);g.fill();g.lineWidth=5;g.strokeStyle='#ffd23a';g.stroke();g.fillStyle='#fff';g.font='bold 34px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(l,32,34);return lvlCache[l]=new T.CanvasTexture(c);}
 function setLvlBadge(h){h.badge.material.map=lvlTex(h.lvl);h.badge.material.needsUpdate=true;}
 const minC=[0x3aa7d6,0xd64a4a],sieC=[0x2a6f9a,0x9a2a2a];
@@ -467,9 +473,9 @@ function tickMonsters(dt){for(const cp of camps){const m=cp.u;
  if(m.tgt){if(d2(m.pos,m.tgt.pos)-m.tgt.r-m.r<1.4){if(m.cdA<=0){m.cdA=1.1;hurt(m.tgt,m.D.dmg,m);m.body.position.y=m.by+.5;}}else go(m.tgt.pos,4.6*(1-m.slow));}
  else if(d2(m.pos,m.home)>.6)go(m.home,7);else m.hp=Math.min(m.maxHp,m.hp+m.maxHp*.2*dt);}}
 function makeTower(team,lane,x,z){const g=new T.Object3D(),cr={rotation:{y:0}};
- const u=unit('tower',team,g,quick?840:1400,1.6,3,7);u.pos.set(x,0,z);Object.assign(u,{cr,tgt:null,sink:0,lane});towers.push(u);return u;}
+ const u=unit('tower',team,g,(quick?840:1400)*(M.tough||1),1.6,3,7);u.pos.set(x,0,z);Object.assign(u,{cr,tgt:null,sink:0,lane});towers.push(u);return u;}
 function makeNexus(team){const g=new T.Group(),ped=new T.Mesh(new T.CylinderGeometry(3,3.6,1,10),new T.MeshStandardMaterial({color:0x6d6a86,flatShading:true})),cr=new T.Mesh(new T.OctahedronGeometry(2,0),new T.MeshStandardMaterial({color:TEAMC[team],emissive:TEAMC[team],emissiveIntensity:.9,flatShading:true}));ped.position.y=.5;cr.position.y=3.6;g.add(ped,cr);
- const u=unit('nexus',team,g,(1600+400*(M.n-1))*(quick?.6:1),3,4,6.8);u.pos.set(M.nexus[team][0],0,M.nexus[team][1]);u.cr=cr;nexi[team]=u;return u;}
+ const u=unit('nexus',team,g,(1600+400*(M.n-1))*(quick?.6:1)*(M.tough||1),3,4,6.8);u.pos.set(M.nexus[team][0],0,M.nexus[team][1]);u.cr=cr;nexi[team]=u;return u;}
 
 /* ---------- combat ---------- */
 let state='select',over=false,overT=0,time=0,shake=0,waveT=3,player=null,kills=[0,0],diff=1,pick='fire';
@@ -619,6 +625,20 @@ function tickTower(t,dt){
  if(!tg){let bd=1e9;for(const u of units)if(u.kind==='minion'&&inR(u)){const d=d2(t.pos,u.pos);if(d<bd){bd=d;tg=u;}}if(!tg)tg=heroes.find(inR)||null;}
  t.tgt=tg;if(tg&&t.cdA<=0){t.cdA=1.3;homing(t,tg,tg.kind==='hero'?95:60,TEAMC[t.team],.45,22);}}
 function frontMinion(team,lane){const en=nexi[1-team].pos;let best=null,bd=1e9;for(const u of units)if(u.alive&&u.kind==='minion'&&u.team===team&&u.lane===lane){const d=d2(u.pos,en);if(d<bd){bd=d;best=u;}}return best;}
+/* Fast mode: each team picks one lane to fight in, so the heroes arrive together. */
+let plans=[null,null];
+function laneAt(p){let best=0,bd=1e9;M.lanes.forEach((l,i)=>{for(let j=0;j<l.length-1;j++){const d=distSeg(p.x,p.z,l[j],l[j+1]);if(d<bd){bd=d;best=i;}}});return best;}
+function teamPlan(team){let p=plans[team];if(p&&time<p.until)return p;
+ const foes=heroes.filter(h=>h.team!==team&&h.alive&&!atBase(h)),near=foes.filter(h=>d2(h.pos,nexi[team].pos)<24);
+ let lane;if(near.length)lane=laneAt(near[0].pos);
+ else if(foes.length&&Math.random()<.6)lane=laneAt(foes[Math.random()*foes.length|0].pos);/* go and meet them */
+ else{const up=towers.filter(t=>t.team!==team&&t.alive).sort((a,b)=>a.hp-b.hp);lane=up.length&&Math.random()<.5?up[0].lane:Math.random()*M.lanes.length|0;}
+ return plans[team]={lane,defend:near.length>0,until:time+(near.length?5:18)};}
+function groupGoal(h){const side=(h.lane-1)*2.4,off=new V(side,0,-side);
+ if(!player.ai&&h.team===player.team&&player.alive&&!player.retreat&&d2(player.pos,nexi[h.team].pos)>14)return player.pos.clone().addScaledVector(dirTo(player.pos,nexi[h.team].pos),2).add(off);/* allies fight beside you */
+ const p=teamPlan(h.team),own=nexi[h.team].pos;if(p.defend)return own.clone().addScaledVector(dirTo(own,new V()),7).add(off);
+ const fm=frontMinion(h.team,p.lane);if(fm)return fm.pos.clone().addScaledVector(dirTo(fm.pos,own),3).add(off);
+ const t=towers.find(t=>t.team===h.team&&t.lane===p.lane&&t.alive);return t?t.pos.clone().addScaledVector(dirTo(t.pos,nexi[1-h.team].pos),4).add(off):null;}
 function tickAI(h,dt){
  if(!h.alive)return;autoBuy(h);if(h.hp/h.maxHp<.45&&!atBase(h))usePotion(h);const hpF=h.hp/h.maxHp,foe=foeHero(h,14),fd=foe?d2(h.pos,foe.pos):999,own=nexi[h.team];
  if(h.retreat&&hpF>.92)h.retreat=false;if(!h.retreat&&hpF<.28&&!(foe&&foe.hp<h.hp*.6))h.retreat=true;
@@ -627,7 +647,9 @@ function tickAI(h,dt){
  else if(foe){const keep=h.el==='earth'?4:7,v=dirTo(foe.pos,h.pos);g=foe.pos.clone().addScaledVector(v,keep).add(new V(Math.sin(time*1.3+h.lane)*2,0,0));}
  else{const fm=frontMinion(h.team,h.lane);
   const bf=camps.find(c=>c.u&&c.u.alive&&c.u.boss&&c.u.tgt&&c.u.tgt.team===h.team&&d2(c.u.pos,h.pos)<24);
+  const gg=M.groupFrom!==undefined&&time>M.groupFrom?groupGoal(h):null;
   if(bf)g=bf.u.pos.clone().addScaledVector(dirTo(bf.u.pos,h.pos),bf.u.r+4);
+  else if(gg)g=gg;
   else if(fm)g=fm.pos.clone().addScaledVector(dirTo(fm.pos,own.pos),4).add(new V(Math.sin(time*.7)*1.5,0,0));
   else{const t=towers.find(t=>t.team===h.team&&t.lane===h.lane&&t.alive);g=t?t.pos.clone().addScaledVector(dirTo(t.pos,nexi[1-h.team].pos),4):own.pos.clone().addScaledVector(dirTo(own.pos,new V()),7);}}
  for(const t of towers){if(!t.alive||t.team===h.team||d2(g,t.pos)>=12.5)continue;if(!units.some(u=>u.alive&&u.kind==='minion'&&u.team===h.team&&d2(u.pos,t.pos)<10))g=t.pos.clone().addScaledVector(dirTo(t.pos,own.pos),12.5);}
@@ -731,7 +753,7 @@ function drawMenu3(){const g=mg,F=(n,b)=>(b?'bold ':'')+n+'px "Chakra Petch",san
   Object.entries(EL).forEach(([k,e],i)=>{const x=40+(i%6)*159,y=156+(i/6|0)*216,w=149,h=206,on=vm.hero===k,hv=menuHover==='hero:'+k;g.fillStyle=hv?'rgba(79,209,255,.3)':on?'rgba(92,224,138,.22)':'rgba(255,255,255,.07)';g.fillRect(x,y,w,h);if(on||hv){g.strokeStyle=on?'#5ce08a':'#fff';g.lineWidth=on?6:4;g.strokeRect(x+3,y+3,w-6,h-6);}
    const im=portraitImg(k);if(im)g.drawImage(im,x+14,y+8,121,145);else gem3(g,x+w/2,y+80,e.css,40);g.fillStyle=e.css;g.font=F(25,1);g.textAlign='center';g.fillText(e.name,x+w/2,y+184,w-10);g.textAlign='left';menuRects.push({x,y,w,h,act:'hero:'+k});});
   const e=EL[vm.hero];g.fillStyle='#f3eefe';g.font=F(26);g.fillText(`${e.name}: ${e.tag}. ${e.ab.map(a=>a.n).join(', ')}.`,40,622,MW-80);
-  Object.entries(MAPS).forEach(([k,m],i)=>btn(40+i*477,646,467,84,m.mode+' · '+m.name,'mode:'+k,{on:vm.mode===k,size:32}));
+  Object.entries(MAPS).forEach(([k,m],i)=>{const w=(944-10*(Object.keys(MAPS).length-1))/Object.keys(MAPS).length;btn(40+i*(w+10),646,w,84,m.mode+' · '+m.name,'mode:'+k,{on:vm.mode===k,size:28});});
   btn(40,742,467,84,'Difficulty: '+$('diffSel').options[vm.diff].text,'diff',{size:32});btn(517,742,467,84,'Quick match: '+(vm.quick?'On':'Off'),'quick',{on:vm.quick,size:32});
   btn(40,840,230,88,'Back','back');btn(284,840,700,88,'Start match','start',{main:true,size:42});}
  else{const won=nexi[1]&&!nexi[1].alive;
@@ -800,7 +822,7 @@ function drawHud3(){const key=[player.el,player.lvl,player.alive||Math.ceil(play
 /* ---------- game flow ---------- */
 function clearDyn(){freeObj(dyn);while(dyn.children.length)dyn.remove(dyn.children[0]);camps=[];units=[];projs=[];heroes=[];fx.length=0;puffs.length=0;towers=[];nexi=[];}
 function startGame(el){
- closeShop();closeVRMenu(); clearDyn();buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
+ closeShop();closeVRMenu(); clearDyn();plans=[null,null];buildMap(MAPS[mode]);pick=el;diff=+$('diffSel').value;quick=$('quickSel').checked;waveN=0;wardenT=[0,0];time=0;const n=M.n,all=Object.keys(EL);
  const fs=$('foeSel').value,teamA=[el,...shuffle(all.filter(k=>k!==el)).slice(0,n-1)];
  const teamB=n===1?[fs==='random'?shuffle(all.filter(k=>k!==el))[0]:fs]:shuffle(all.slice()).slice(0,n);
  const lanesA=n===1?[0]:[1,0,2],lanesB=n===1?[0]:[0,1,2];
@@ -815,8 +837,9 @@ function startGame(el){
  $('teamA').innerHTML=teamRows(0);$('teamB').innerHTML=teamRows(1);
  abBtns.forEach((b,i)=>{b.querySelector('small').textContent=EL[el].ab[i].n;});
  if(n===1)flash(`${EL[el].name} vs ${EL[teamB[0]].name}. Fight!`);
+ else if(M.start)flash(`Spend your ${M.start.gold} gold, then fight as a team!`);
  else flash(`${M.name}: you're mid. Allies take top and bottom.`);
- camera.position.set(player.pos.x,30,player.pos.z-20);if(renderer.xr.isPresenting||preview)applyMode(true);hudTick();}
+ camera.position.set(player.pos.x,30,player.pos.z-20);if(renderer.xr.isPresenting||preview)applyMode(true);hudTick();if(M.start)openShop();}
 function endGame(win){over=true;overT=0;atkHold=false;boom(nexi[win?1:0].pos,9,TEAMC[win?1:0]);
  $('overT').textContent=win?'Victory':'Defeat';$('overP').textContent=(win?`Your team shattered the enemy core in ${fmt(time)}.`:`The enemy team broke your core.`)+` ${M.mode} on ${M.name}. Kills ${kills[0]} to ${kills[1]}. You finished at level ${player.lvl} with ${player.k} kills, ${player.d} deaths and ${player.a} assists, earned ${Math.floor(player.earned)} gold, defeated ${player.cs} minions and monsters and owned ${player.items.length} items.`;closeShop();closePause();$('sb').hidden=true;$('deadBox').hidden=true;sfx(win?'lvl':'death');
  {const st=save.stats||(save.stats={g:0,w:0,l:0,k:0,d:0,a:0,hero:{}});st.g++;win?st.w++:st.l++;st.k+=player.k;st.d+=player.d;st.a+=player.a;const hr=st.hero[player.el]||(st.hero[player.el]={g:0,w:0});hr.g++;if(win)hr.w++;persist();$('overP').textContent+=` ${player.e.name} record: ${hr.w} wins, ${hr.g-hr.w} losses. Career: ${st.w} wins, ${st.l} losses.`;renderRecord();}
