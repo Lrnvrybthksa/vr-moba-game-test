@@ -313,7 +313,7 @@ function initAudio(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioC
 function sfx(type){if(!sfxOn||!AC)return;const now=AC.currentTime;if(sfxLast[type]&&now-sfxLast[type]<.07)return;sfxLast[type]=now;
  const S={atk:['triangle',620,380,.07,.04],cast:['sawtooth',260,760,.2,.05],hit:['square',160,70,.09,.04],gold:['sine',1250,1700,.12,.05],buy:['sine',880,1500,.22,.07],lvl:['triangle',440,1320,.45,.08],kill:['square',420,880,.45,.06],death:['sawtooth',320,70,.7,.06],tower:['square',220,50,.8,.08],click:['sine',720,720,.05,.04]}[type];if(!S)return;
  try{const o=AC.createOscillator(),g=AC.createGain();o.type=S[0];o.frequency.setValueAtTime(S[1],now);o.frequency.exponentialRampToValueAtTime(S[2],now+S[3]);g.gain.setValueAtTime(S[4],now);g.gain.exponentialRampToValueAtTime(.0001,now+S[3]);o.connect(g);g.connect(AC.destination);o.start(now);o.stop(now+S[3]+.03);}catch(e){}}
-let paused=false,shopOpen=false,shopKey='',yPrev=false;
+let paused=false,shopOpen=false,shopKey='',yPrev=false,xPrev=false,gPrev=false;
 let M=MAPS.fast,mode='fast',preview=false,lookYaw=0,lookPitch=-.42,headZ=.2;
 /* p is the chance per frame at 60 fps, scaled so faster displays don't spawn more particles */
 const chance=(p,dt)=>Math.random()<p*dt*60;
@@ -414,7 +414,7 @@ function tickFx(dt){
 /* ---------- units ---------- */
 let units=[],projs=[],heroes=[],towers=[],nexi=[];
 const barM={neutral:0xffd23a,me:0x5ce08a,ally:0x4fd1ff,foe:0xff5a5a};
-function unit(kind,team,mesh,hp,r,barW,barY,bm){dyn.add(mesh);const bar={w:barW,y:barY,color:bm||(team?barM.foe:barM.ally),visible:true};const u={kind,team,mesh,pos:mesh.position,hp,maxHp:hp,r,alive:true,bar,slow:0,slowT:0,stun:0,burn:0,burnT:0,burnSrc:null,dr:0,drT:0,kv:new V(),cdA:0,aggro:0,hurtT:9,dot:0,dotT:0};units.push(u);return u;}
+function unit(kind,team,mesh,hp,r,barW,barY,bm){dyn.add(mesh);const bar={w:barW,y:barY,color:bm||(team?barM.foe:barM.ally),visible:true};const u={kind,team,mesh,pos:mesh.position,hp,maxHp:hp,r,alive:true,bar,slow:0,slows:[],stun:0,burn:0,burnT:0,burnSrc:null,dr:0,drT:0,kv:new V(),cdA:0,aggro:0,hurtT:9,dot:0,dotT:0};units.push(u);return u;}
 function makeHeroMesh(ch,ringCol,isPlayer){
  const g=new T.Group(),S=(c,o)=>look(c,Object.assign({rough:.45},o||{})),mt=S(ch.c),ac=S(ch.c2),glow=S(ch.c2,{glow:1.2}),metal=S(0xcfd4de,{metal:.5,rough:.35}),skin=look(0xe9c9a6,{flat:false}),parts=[],dark=S(0x1a1030);
  const add=(geo,m,x,y,z,rx,ry,rz)=>{const p=part(geo,m,x,y,z,rx,ry,rz);parts.push(p);return p.o;};
@@ -507,7 +507,7 @@ function floatText(t,p,col='#ffd23a',sc=1){const key=t+col;let tex=ftCache[key];
  const sp=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthTest:false}));sp.scale.set(5.2*sc,1.3*sc,1);sp.renderOrder=2;sp.position.set(p.x+rs(.6),2.8,p.z+rs(.6));addFx(sp,.9,(f,k)=>{sp.position.y=2.8+k*2.2;sp.material.opacity=1-k*k;});}
 function giveGold(h,g,at){h.gold+=g;h.earned+=g;if(h===player&&at){floatText('+'+g,at);sfx('gold');}}
 const xpNeed=l=>80+50*l;
-function giveXp(h,x){if(h.lvl>=12)return;h.xp+=x;while(h.lvl<12&&h.xp>=xpNeed(h.lvl)){h.xp-=xpNeed(h.lvl);h.lvl++;h.maxHp+=60;h.hp+=60;setLvlBadge(h);if(h.alive)ringFx(h.pos,2.2,0xffd23a,.6);if(h===player){if(h.alive)floatText('Level '+h.lvl,h.pos,'#9fe0ff',1.1);sfx('lvl');}}}
+function giveXp(h,x){if(h.lvl>=12)return;h.xp+=x;while(h.lvl<12&&h.xp>=xpNeed(h.lvl)){h.xp-=xpNeed(h.lvl);h.lvl++;h.maxHp+=60;if(h.alive)h.hp+=60;setLvlBadge(h);if(h.alive)ringFx(h.pos,2.2,0xffd23a,.6);if(h===player){if(h.alive)floatText('Level '+h.lvl,h.pos,'#9fe0ff',1.1);sfx('lvl');}}}
 function reward(u,src){const kh=src&&src.kind==='hero'?src:null;
  if(u.kind==='minion'){if(kh){giveGold(kh,u.siege?45:22,u.pos);kh.cs++;}for(const h of heroes)if(h.alive&&h.team!==u.team&&d2(h.pos,u.pos)<12){if(h!==kh)giveGold(h,6,null);giveXp(h,30);}}
  else if(u.kind==='monster'){const D=u.D;if(kh){giveGold(kh,D.gold,u.pos);giveXp(kh,D.xp);kh.cs++;
@@ -524,7 +524,7 @@ function reward(u,src){const kh=src&&src.kind==='hero'?src:null;
 const atBase=h=>!h.alive||d2(h.pos,nexi[h.team].pos)<9;
 function canBuy(h,id){const it=ITM[id];if(h.gold<it.cost||!atBase(h))return false;return it.potion?h.potions<5:h.items.length<6&&!(it.unique&&h.items.includes(id));}
 function recalc(h){const s={atk:0,as:1,ab:1,spd:1,cd:1,ls:0,dr:0};for(const id of h.items){const t=ITM[id].st;for(const k in t){if(k==='hp')continue;if(k==='cd')s.cd-=t.cd;else s[k]+=t[k];}}s.cd=Math.max(.5,s.cd);s.dr=Math.min(.5,s.dr);h.st=s;}
-function buy(h,id){if(!canBuy(h,id))return false;const it=ITM[id];h.gold-=it.cost;if(it.potion)h.potions++;else{h.items.push(id);if(it.st.hp){h.maxHp+=it.st.hp;h.hp+=it.st.hp;}recalc(h);}return true;}
+function buy(h,id){if(!canBuy(h,id))return false;const it=ITM[id];h.gold-=it.cost;if(it.potion)h.potions++;else{h.items.push(id);if(it.st.hp){h.maxHp+=it.st.hp;if(h.alive)h.hp+=it.st.hp;}recalc(h);}return true;}
 function sell(h,i){if(!atBase(h)||!h.items[i])return;const it=ITM[h.items[i]];h.items.splice(i,1);h.gold+=Math.floor(it.cost/2);if(it.st.hp){h.maxHp-=it.st.hp;h.hp=Math.min(h.hp,h.maxHp);}recalc(h);}
 function autoBuy(h){if(!atBase(h))return;const next=BUILD[h.items.length];if(next&&buy(h,next))return;if(h.potions<2&&h.gold>=(next?ITM[next].cost*0+50:50)&&(!next||h.gold<ITM[next].cost))buy(h,'potion');}
 function usePotion(h){if(!h||!h.alive||h.potions<=0||h.potT>0||paused)return;if(h.hp>=h.maxHp){if(h===player)flash('You are already at full health');return;}h.potions--;h.potT=5;ringFx(h.pos,1.6,0xff5a7a,.45);}
@@ -537,7 +537,8 @@ function kill(u,src){
  else if(u.kind==='minion'||u.kind==='monster'){dyn.remove(u.mesh);freeObj(u.mesh);if(ann){flash(ann);ann=null;}}
  else if(u.kind==='tower'){u.sink=1;u.bar.visible=false;boom(u.pos,5,TEAMC[u.team]);flash(u.team?'Enemy tower destroyed! Their core is open.':'We lost a tower!');}
  else{u.cr.visible=false;u.bar.visible=false;endGame(u.team===1);}}
-const slow=(u,a,t)=>{u.slow=Math.max(u.slow,a);u.slowT=Math.max(u.slowT,t);};
+/* each strength runs out on its own, so a weak slow can't keep a strong one going */
+const slow=(u,a,t)=>{const s=u.slows.find(s=>s.a===a);if(s)s.t=Math.max(s.t,t);else u.slows.push({a,t});u.slow=Math.max(u.slow,a);};
 const stun=(u,t)=>{u.stun=Math.max(u.stun,t);};
 const burn=(u,dps,t,src)=>{if(u.burnT>0&&u.burn*u.burnT>dps*t)return;/* keep whichever burn has more damage left */u.burn=dps;u.burnT=t;u.burnSrc=src;};
 const knock=(u,dir,dist)=>{u.kv.x+=dir.x*dist*4;u.kv.z+=dir.z*dist*4;};
@@ -604,7 +605,7 @@ const allyLow=h=>heroes.some(o=>o!==h&&o.alive&&o.team===h.team&&o.hp/o.maxHp<.5
 /* ---------- unit updates ---------- */
 function tickStatus(u,dt){
  if(u.dot>0&&(u.dotT+=dt)>=.5)showDot(u);
- if(u.stun>0)u.stun-=dt;if(u.slowT>0){u.slowT-=dt;if(u.slowT<=0)u.slow=0;}
+ if(u.stun>0)u.stun-=dt;if(u.slows.length){for(const s of u.slows)s.t-=dt;u.slows=u.slows.filter(s=>s.t>0);u.slow=u.slows.reduce((m,s)=>Math.max(m,s.a),0);}
  if(u.burnT>0){u.burnT-=dt;hurt(u,u.burn*dt,u.burnSrc);if(chance(.3,dt))puff(new V(u.pos.x,1+Math.random(),u.pos.z),0xff7a20,.25,.4,new V(0,2,0));}
  if(u.drT>0){u.drT-=dt;if(u.drT<=0){u.dr=0;if(u.shell)u.shell.visible=false;}}
  u.hurtT+=dt;if(u.aggro>0)u.aggro-=dt;if(u.chill>0){u.chill-=dt;aoe(u.pos,3.2,u.team,e=>slow(e,.4,.4));}
@@ -621,30 +622,34 @@ function tickMinion(m,dt){m.cdA-=dt;m.body.position.y+=(m.by-m.body.position.y)*
 function tickTower(t,dt){
  if(!t.alive){if(t.sink>0){t.mesh.position.y-=dt*2.5;if(t.mesh.position.y<-7){dyn.remove(t.mesh);freeObj(t.mesh);t.sink=0;}}return;}
  t.cr.rotation.y+=dt;t.cdA-=dt;const inR=u=>u&&u.alive&&u.team!==t.team&&u.team!==2&&(u.kind==='hero'||u.kind==='minion')&&d2(t.pos,u.pos)<10.4+u.r;
- let tg=inR(t.tgt)?t.tgt:null;const agg=heroes.find(h=>h.team!==t.team&&h.aggro>0&&inR(h));if(agg)tg=agg;
- if(!tg){let bd=1e9;for(const u of units)if(u.kind==='minion'&&inR(u)){const d=d2(t.pos,u.pos);if(d<bd){bd=d;tg=u;}}if(!tg)tg=heroes.find(inR)||null;}
+ let tg=inR(t.tgt)?t.tgt:null;const close=f=>{let b=null,bd=1e9;for(const h of heroes)if(inR(h)&&f(h)){const d=d2(t.pos,h.pos);if(d<bd){bd=d;b=h;}}return b;},agg=close(h=>h.aggro>0);if(agg)tg=agg;
+ if(!tg){let bd=1e9;for(const u of units)if(u.kind==='minion'&&inR(u)){const d=d2(t.pos,u.pos);if(d<bd){bd=d;tg=u;}}if(!tg)tg=close(()=>true);}
  t.tgt=tg;if(tg&&t.cdA<=0){t.cdA=1.3;homing(t,tg,tg.kind==='hero'?95:60,TEAMC[t.team],.45,22);}}
 function frontMinion(team,lane){const en=nexi[1-team].pos;let best=null,bd=1e9;for(const u of units)if(u.alive&&u.kind==='minion'&&u.team===team&&u.lane===lane){const d=d2(u.pos,en);if(d<bd){bd=d;best=u;}}return best;}
 /* Fast mode: each team picks one lane to fight in, so the heroes arrive together. */
 let plans=[null,null];
 function laneAt(p){let best=0,bd=1e9;M.lanes.forEach((l,i)=>{for(let j=0;j<l.length-1;j++){const d=distSeg(p.x,p.z,l[j],l[j+1]);if(d<bd){bd=d;best=i;}}});return best;}
-function teamPlan(team){let p=plans[team];if(p&&time<p.until)return p;
+function teamPlan(team){let p=plans[team];
  const foes=heroes.filter(h=>h.team!==team&&h.alive&&!atBase(h)),near=foes.filter(h=>d2(h.pos,nexi[team].pos)<24);
+ if(p&&time<p.until&&(p.defend||!near.length||!coreOpen(team)))return p;/* an attack on an open core can't wait */
  let lane;if(near.length)lane=laneAt(near[0].pos);
  else if(foes.length&&Math.random()<.6)lane=laneAt(foes[Math.random()*foes.length|0].pos);/* go and meet them */
  else{const up=towers.filter(t=>t.team!==team&&t.alive).sort((a,b)=>a.hp-b.hp);lane=up.length&&Math.random()<.5?up[0].lane:Math.random()*M.lanes.length|0;}
  return plans[team]={lane,defend:near.length>0,until:time+(near.length?5:18)};}
 function groupGoal(h){const side=(h.lane-1)*2.4,off=new V(side,0,-side);
- if(!player.ai&&h.team===player.team&&player.alive&&!player.retreat&&d2(player.pos,nexi[h.team].pos)>14)return player.pos.clone().addScaledVector(dirTo(player.pos,nexi[h.team].pos),2).add(off);/* allies fight beside you */
- const p=teamPlan(h.team),own=nexi[h.team].pos;if(p.defend)return own.clone().addScaledVector(dirTo(own,new V()),7).add(off);
+ const p=teamPlan(h.team),own=nexi[h.team].pos,save=p.defend&&coreOpen(h.team);
+ if(!save&&!player.ai&&h.team===player.team&&player.alive&&!player.retreat&&d2(player.pos,nexi[h.team].pos)>14)return player.pos.clone().addScaledVector(dirTo(player.pos,nexi[h.team].pos),2).add(off);/* allies fight beside you */
+ if(p.defend)return own.clone().addScaledVector(dirTo(own,new V()),7).add(off);
  const fm=frontMinion(h.team,p.lane);if(fm)return fm.pos.clone().addScaledVector(dirTo(fm.pos,own),3).add(off);
  const t=towers.find(t=>t.team===h.team&&t.lane===p.lane&&t.alive);return t?t.pos.clone().addScaledVector(dirTo(t.pos,nexi[1-h.team].pos),4).add(off):null;}
+/* How far to stand from an enemy: closer when a short-range spell is ready and health is good. */
+function aiKeep(h,hpF){let k=h.el==='earth'?4:7;if(hpF>.5)h.e.ab.forEach((a,i)=>{if(h.cd[i]<=0){const reach=a.k==='nova'||a.self?a.r:a.k==='shot'?a.range*.8:99;k=Math.min(k,reach-1);}});return k;}
 function tickAI(h,dt){
  if(!h.alive)return;autoBuy(h);if(h.hp/h.maxHp<.45&&!atBase(h))usePotion(h);const hpF=h.hp/h.maxHp,foe=foeHero(h,14),fd=foe?d2(h.pos,foe.pos):999,own=nexi[h.team];
  if(h.retreat&&hpF>.92)h.retreat=false;if(!h.retreat&&hpF<.28&&!(foe&&foe.hp<h.hp*.6))h.retreat=true;
  let g;
  if(h.retreat)g=h.home.clone();
- else if(foe){const keep=h.el==='earth'?4:7,v=dirTo(foe.pos,h.pos);g=foe.pos.clone().addScaledVector(v,keep).add(new V(Math.sin(time*1.3+h.lane)*2,0,0));}
+ else if(foe){const keep=aiKeep(h,hpF),v=dirTo(foe.pos,h.pos);g=foe.pos.clone().addScaledVector(v,keep).add(new V(Math.sin(time*1.3+h.lane)*2,0,0));}
  else{const fm=frontMinion(h.team,h.lane);
   const bf=camps.find(c=>c.u&&c.u.alive&&c.u.boss&&c.u.tgt&&c.u.tgt.team===h.team&&d2(c.u.pos,h.pos)<24);
   const gg=M.groupFrom!==undefined&&time>M.groupFrom?groupGoal(h):null;
@@ -661,7 +666,7 @@ function tickAI(h,dt){
 
 /* ---------- input ---------- */
 const keys={};let atkHold=false;const stick={x:0,y:0,id:null};
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.repeat&&['Escape','Tab','KeyP'].includes(e.code)){if(state==='play'&&!over)e.preventDefault();return;}if(state==='play'&&!over){if(e.code==='Escape'&&!shopOpen){paused?closePause():openPause();return;}if(e.code==='Tab'){e.preventDefault();toggleScore();return;}if(paused)return;if(e.code==='KeyP'||(e.code==='Escape'&&shopOpen)){shopOpen?closeShop():openShop();return;}if(e.code==='KeyF')usePotion(player);if(e.code==='KeyB')recall(player);}if(state==='play'&&!paused){const i={KeyQ:0,Digit1:0,KeyE:1,Digit2:1,KeyR:2,Digit3:2}[e.code];if(i!==undefined)cast(player,i);if(e.code==='Space')e.preventDefault();}});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.repeat&&['Escape','Tab','KeyP','KeyB','KeyF'].includes(e.code)){if(state==='play'&&!over)e.preventDefault();return;}if(state==='play'&&!over){if(e.code==='Escape'&&!shopOpen){paused?closePause():openPause();return;}if(e.code==='Tab'){e.preventDefault();toggleScore();return;}if(paused)return;if(e.code==='KeyP'||(e.code==='Escape'&&shopOpen)){shopOpen?closeShop():openShop();return;}if(e.code==='KeyF')usePotion(player);if(e.code==='KeyB')recall(player);}if(state==='play'&&!paused){const i={KeyQ:0,Digit1:0,KeyE:1,Digit2:1,KeyR:2,Digit3:2}[e.code];if(i!==undefined)cast(player,i);if(e.code==='Space')e.preventDefault();}});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 function releaseInput(){for(const k in keys)keys[k]=false;atkHold=false;stick.x=stick.y=0;stick.id=null;kn.style.transform='';}
 addEventListener('blur',releaseInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
@@ -794,7 +799,7 @@ $('setVib').onchange=e=>{vibOn=e.target.checked;save.vib=vibOn;persist();if(vibO
 $('setCam').onchange=e=>{camZoom=+e.target.value;save.cam=camZoom;persist();};
 function openShop(){if(state!=='play'||over||!player)return;if(renderer.xr.isPresenting){openShop3();return;}shopOpen=true;shopKey='';renderShop();$('shop').hidden=false;}
 function closeShop(){shopOpen=false;$('shop').hidden=true;closeShop3();}
-function updateShopLive(){if($('shop').hidden)return;const h=player,k=[atBase(h),h.items.join(),h.potions].join('|');if(k!==shopKey){shopKey=k;renderShop();return;}$('sGold').textContent=Math.floor(h.gold)+' gold';for(const b of $('items').children)b.disabled=!canBuy(h,b.dataset.buy);}
+function updateShopLive(){if($('shop').hidden)return;const h=player,k=[atBase(h),h.items.join(),h.potions,h.lvl].join('|');if(k!==shopKey){shopKey=k;renderShop();return;}$('sGold').textContent=Math.floor(h.gold)+' gold';for(const b of $('items').children)b.disabled=!canBuy(h,b.dataset.buy);}
 $('shopBtn').onclick=openShop;$('shopClose').onclick=closeShop;
 $('items').addEventListener('click',e=>{const b=e.target.closest('[data-buy]');if(b&&buy(player,b.dataset.buy)){sfx('buy');renderShop();hudTick();}});
 $('inv').addEventListener('click',e=>{const b=e.target.closest('[data-sell]');if(b){sell(player,+b.dataset.sell);renderShop();hudTick();}});
@@ -855,13 +860,13 @@ function step(dt){
  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x,iy=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-stick.y,atk=atkHold||keys.Space||keys.KeyJ;
  const xs=renderer.xr.getSession();
  if(xs)for(const src of xs.inputSources){const g=src.gamepad;if(!g)continue;const ax=g.axes.length>=4?[g.axes[2],g.axes[3]]:[g.axes[0]||0,g.axes[1]||0],b=n=>g.buttons[n]&&g.buttons[n].pressed;
-  if(src.handedness==='left'){ix+=ax[0];iy-=ax[1];if(b(0)&&!shop3.visible)atk=true;if(b(1))usePotion(player);if(b(4))recall(player);const y=b(5);if(y&&!yPrev)shop3.visible?closeShop3():openShop3();yPrev=y;}else{if(b(0)&&!shop3.visible)atk=true;if(b(4))cast(player,0);if(b(5))cast(player,1);if(b(1))cast(player,2);}}
+  if(src.handedness==='left'){ix+=ax[0];iy-=ax[1];if(b(0)&&!shop3.visible)atk=true;const gr=b(1),x=b(4),y=b(5);if(gr&&!gPrev)usePotion(player);if(x&&!xPrev)recall(player);gPrev=gr;xPrev=x;if(y&&!yPrev)shop3.visible?closeShop3():openShop3();yPrev=y;}else{if(b(0)&&!shop3.visible)atk=true;if(b(4))cast(player,0);if(b(5))cast(player,1);if(b(1))cast(player,2);}}
  const sy=Math.sin(M.yaw),cy=Math.cos(M.yaw);moveHero(player,-cy*ix+sy*iy,sy*ix+cy*iy,dt);if(atk)basic(player);
  for(const h of heroes)if(h.ai)tickAI(h,dt);
- for(const u of units){if(!u.alive)continue;tickStatus(u,dt);if(u.kind==='minion')tickMinion(u,dt);}
+ for(const u of units){if(!u.alive)continue;tickStatus(u,dt);if(u.alive&&u.kind==='minion')tickMinion(u,dt);}
  for(const h of heroes){
   for(let i=0;i<3;i++)if(h.cd[i]>0)h.cd[i]-=dt;h.cdA-=dt;
-  if(!h.alive){h.dead-=dt;if(h.dead<=0){h.alive=true;h.hp=h.maxHp;h.pos.copy(h.home);h.kv.set(0,0,0);h.stun=h.slow=h.slowT=0;h.mesh.visible=true;h.retreat=false;}continue;}
+  if(!h.alive){h.dead-=dt;if(h.dead<=0){h.alive=true;h.hp=h.maxHp;h.pos.copy(h.home);h.kv.set(0,0,0);h.stun=h.slow=0;h.slows=[];h.mesh.visible=true;h.retreat=false;}continue;}
   if(h.tbT>0){h.tbT-=dt;if(chance(.2,dt))puff(new V(h.pos.x+rs(.7),.5,h.pos.z+rs(.7)),0xff5a3a,.22,.5,new V(0,2,0));}if(h.pbT>0){h.pbT-=dt;if(chance(.3,dt))puff(new V(h.pos.x+rs(.7),1.6,h.pos.z+rs(.7)),0xb07bff,.22,.5,new V(0,2,0));}h.gold+=2*dt;h.earned+=2*dt;
   if(h.potT>0){h.potT-=dt;h.hp=Math.min(h.maxHp,h.hp+44*dt);if(chance(.25,dt))puff(new V(h.pos.x+rs(.6),1,h.pos.z+rs(.6)),0xff7a9a,.22,.6,new V(0,3,0));}
   if(h.recallT>0){h.recallT-=dt;if(chance(.5,dt))puff(new V(h.pos.x+rs(1),.3,h.pos.z+rs(1)),0x9fe0ff,.25,.8,new V(0,5,0));if(h.recallT<=0){for(const p of projs)if(p.tgt===h)p.lost=true;/* shots in the air don't follow you home */h.pos.copy(h.home);h.kv.set(0,0,0);if(h===player)flash('Back at base! Open the Shop to spend your gold.');}}
@@ -951,7 +956,7 @@ $('foeSel').innerHTML='<option value="random">Random</option>'+Object.entries(EL
 $('picks').addEventListener('click',e=>{const b=e.target.closest('.pick');if(b){pick=b.dataset.el;updatePick();}});
 if(save.mode&&MAPS[save.mode]){mode=save.mode;M=MAPS[mode];}if(save.pick&&EL[save.pick])pick=save.pick;
 renderModes();renderPicks();buildMap(M);
-if(save.diff)$('diffSel').value=save.diff;$('quickSel').checked=!!save.quick;renderRecord();if(save.foe&&$('foeSel').querySelector(`option[value="${save.foe}"]`))$('foeSel').value=save.foe;
+if([...$('diffSel').options].some(o=>o.value===save.diff))$('diffSel').value=save.diff;$('quickSel').checked=!!save.quick;renderRecord();if([...$('foeSel').options].some(o=>o.value===save.foe))$('foeSel').value=save.foe;
 $('play').onclick=()=>startGame(pick);
 function setPreview(on){preview=on;lookYaw=0;lookPitch=-.42;headZ=.2;$('viewBtn').textContent=on?'Normal view':'Table view';if(!renderer.xr.isPresenting){applyMode(on);if(!on)resize();}}
 $('preview').onclick=()=>{startGame(pick);setPreview(true);flash('VR preview: drag the screen to look around, scroll or pinch to lean in.');};
